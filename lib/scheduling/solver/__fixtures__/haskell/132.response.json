@@ -1,0 +1,1 @@
+{"error":"Invalid search window (start must be strictly before end): Interval {ivStart = 2026-09-01 09:00:00 UTC, ivEnd = 2026-09-01 09:00:00 UTC}","status":"error"}

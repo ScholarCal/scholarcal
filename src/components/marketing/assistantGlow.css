@@ -1,0 +1,47 @@
+/* The companion's Mint shell glow, backed by a dark edge on pale calendars. */
+[data-site-assistant] {
+  --assistant-mint: #a3fadc;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 44px;
+  padding-inline: 1.25rem;
+  border: 0;
+  background: var(--assistant-mint);
+  color: white;
+  font-size: 0.875rem;
+  box-shadow: 0 0 0 1px #245951, 0 0 16px #43eabb80, 0 4px 12px #082e3040;
+}
+
+[data-site-assistant]::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  border-radius: inherit;
+  background: #142a31;
+}
+
+[data-site-assistant]:hover { background: var(--assistant-mint) }
+[data-site-assistant]:hover::after { background: #204047 }
+[data-site-assistant] svg { color: var(--assistant-mint) }
+[data-site-assistant]:focus-visible {
+  outline: 2px solid hsl(var(--foreground));
+  outline-offset: 4px;
+}
+
+/* Rotate only the gradient layer beneath the inset face and label. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-site-assistant]::before {
+    content: "";
+    position: absolute;
+    width: 120%;
+    aspect-ratio: 1;
+    z-index: -2;
+    background: conic-gradient(transparent 65%, #ad80ff 78%, #28ceff 89%, white 97%, transparent);
+    animation: site-assistant-sweep 3s linear infinite;
+  }
+}
+
+@keyframes site-assistant-sweep {
+  to { transform: rotate(1turn) }
+}

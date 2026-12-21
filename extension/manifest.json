@@ -1,0 +1,60 @@
+{
+  "manifest_version": 3,
+  "name": "ScholarCal",
+  "version": "0.2.5",
+  "minimum_chrome_version": "116",
+  "description": "Plan and document your studies in ScholarCal without leaving Canvas or your current Chrome tab.",
+  "permissions": [
+    "storage",
+    "sidePanel",
+    "alarms",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "*://*.instructure.com/*",
+    "https://scholarcal.com/*",
+    "https://*.supabase.co/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.instructure.com/*"],
+      "js": ["content-scripts/calendar-model.js", "content-scripts/canvas.js"],
+      "css": ["content-scripts/overlay.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "side_panel": {
+    "default_path": "sidepanel/index.html"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/icon-16.png", "icons/icon-32.png"],
+      "matches": ["*://*.instructure.com/*"]
+    }
+  ],
+  "externally_connectable": {
+    "matches": ["https://scholarcal.com/*", "http://localhost/*", "http://127.0.0.1/*"]
+  }
+}

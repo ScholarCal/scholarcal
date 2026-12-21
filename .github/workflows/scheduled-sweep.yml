@@ -1,0 +1,40 @@
+# Drives the scheduled-automation sweep every 5 minutes. Vercel's Hobby plan
+# only allows daily crons (the vercel.json cron is the daily backstop), so the
+# real cadence for one-shot scheduled messages comes from here.
+#
+# Requires the repository secret CRON_SECRET to match the Vercel env var of
+# the same name; without it this workflow warns and does nothing.
+name: scheduled-sweep
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: scheduled-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Run scheduled sweep
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::warning::CRON_SECRET secret is not set — scheduled messages will not fire. Add it in repo settings and Vercel env."
+            exit 0
+          fi
+          status=$(curl -s -o /tmp/sweep.json -w "%{http_code}" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            https://scholarcal.com/api/automations/scheduled/run)
+          cat /tmp/sweep.json
+          if [ "$status" != "200" ]; then
+            echo "::error::Sweep returned HTTP $status"
+            exit 1
+          fi

@@ -1,0 +1,33 @@
+{
+  "name": "Daily Inbox Cleanup",
+  "description": "Archives and marks older inbox items, then fetches unresolved action-required messages for follow-up context.",
+  "source": "template",
+  "trigger_type": "schedule",
+  "trigger_config": {
+    "cron": "0 7 * * *",
+    "timezone": "UTC"
+  },
+  "workflow_spec": {
+    "steps": [
+      {
+        "contract": "inbox.clean",
+        "risk": "LOW",
+        "confirm": false,
+        "payload": {
+          "max_items": 100,
+          "allowed_actions": ["archive", "mark_read", "label"]
+        }
+      },
+      {
+        "contract": "inbox.read",
+        "risk": "LOW",
+        "confirm": false,
+        "payload": {
+          "category": "action_required",
+          "is_read": false,
+          "limit": 20
+        }
+      }
+    ]
+  }
+}

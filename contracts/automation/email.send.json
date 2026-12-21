@@ -1,0 +1,23 @@
+{
+  "$id": "contracts/automation/email.send.json",
+  "type": "object",
+  "required": ["contract", "payload", "risk", "confirm", "idempotency_key"],
+  "properties": {
+    "contract": { "const": "email.send" },
+    "risk": { "const": "HIGH" },
+    "confirm": { "type": "boolean" },
+    "idempotency_key": { "type": "string", "minLength": 8 },
+    "payload": {
+      "type": "object",
+      "required": ["to", "subject", "body"],
+      "properties": {
+        "provider": { "enum": ["google", "microsoft"] },
+        "to": { "type": "array", "items": { "type": "string", "format": "email" }, "minItems": 1 },
+        "cc": { "type": "array", "items": { "type": "string", "format": "email" } },
+        "bcc": { "type": "array", "items": { "type": "string", "format": "email" } },
+        "subject": { "type": "string", "minLength": 1 },
+        "body": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

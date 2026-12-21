@@ -1,0 +1,20 @@
+{
+  "$id": "contracts/automation/inbox.read.json",
+  "type": "object",
+  "required": ["contract", "payload", "risk", "confirm", "idempotency_key"],
+  "properties": {
+    "contract": { "const": "inbox.read" },
+    "risk": { "const": "LOW" },
+    "confirm": { "type": "boolean" },
+    "idempotency_key": { "type": "string", "minLength": 8 },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "is_read": { "type": "boolean" },
+        "category": { "type": "string" },
+        "min_priority": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    }
+  }
+}

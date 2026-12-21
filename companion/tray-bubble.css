@@ -1,0 +1,12 @@
+html, body { margin: 0; background: transparent; overflow: hidden; height: 100% }
+body { display: flex; justify-content: center; align-items: flex-start; font: 13px/1 -apple-system, system-ui, sans-serif }
+button {
+  max-width: 100%; height: 30px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 15px;
+  background: rgba(28, 30, 38, .92); color: #f2f4fa; font: inherit; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 3px 10px rgba(0, 0, 0, .25);
+  animation: drop .18s ease-out;
+}
+@media (prefers-color-scheme: light) {
+  button { background: rgba(250, 250, 252, .95); color: #1c1e26; border-color: rgba(0, 0, 0, .12) }
+}
+@keyframes drop { from { transform: translateY(-6px); opacity: 0 } }

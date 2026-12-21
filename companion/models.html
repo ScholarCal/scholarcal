@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Models</title>
+  <link rel="stylesheet" href="message.css">
+  <link rel="stylesheet" href="models.css">
+</head>
+<body>
+  <main>
+    <h1>Models</h1>
+    <p class="hint">Connect chat models for messages sent to this computer.</p>
+    <p id="storage" class="hint" hidden>Secure storage is unavailable. This computer cannot save API keys.</p>
+    <form id="router-form">
+      <h2>OpenRouter</h2>
+      <fieldset id="router-fields" disabled>
+        <label for="router-key">API key</label>
+        <input id="router-key" type="password" autocomplete="off" spellcheck="false" required>
+        <p id="router-key-state" class="hint"></p>
+        <div class="actions">
+          <span id="router-status" class="status" role="status"></span>
+          <button id="router-remove" type="button" class="secondary">Remove</button>
+          <button id="router-save" type="submit">Save</button>
+        </div>
+      </fieldset>
+    </form>
+    <form id="local-form">
+      <h2>Local OpenAI-compatible model</h2>
+      <fieldset id="local-fields" disabled>
+        <label for="local-url">API base URL</label>
+        <input id="local-url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:1234/v1" required>
+        <label for="local-model">Model ID</label>
+        <input id="local-model" type="text" autocomplete="off" spellcheck="false" required>
+        <label for="local-key">API key (optional)</label>
+        <input id="local-key" type="password" autocomplete="off" spellcheck="false">
+        <p id="local-key-state" class="hint"></p>
+        <div class="actions">
+          <button id="local-remove" type="button" class="secondary">Remove</button>
+          <button id="local-test" type="button" class="secondary">Test</button>
+          <button type="submit">Save</button>
+        </div>
+        <p id="local-status" class="status" role="status"></p>
+      </fieldset>
+    </form>
+    <p id="load-status" class="status" role="status"></p>
+  </main>
+  <script src="models-page.js"></script>
+</body>
+</html>

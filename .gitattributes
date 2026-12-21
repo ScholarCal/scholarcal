@@ -1,0 +1,2 @@
+# Shell scripts piped to `sh` must keep LF endings on every checkout.
+public/install.sh text eol=lf

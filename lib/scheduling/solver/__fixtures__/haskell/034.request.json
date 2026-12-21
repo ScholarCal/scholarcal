@@ -1,0 +1,17 @@
+{
+  "timezone": "America/New_York",
+  "window": {
+    "start": "2025-03-09T06:30:00Z",
+    "end": "2025-03-09T08:00:00Z"
+  },
+  "busy": [],
+  "workingHours": {
+    "sunday": {
+      "start": "01:30",
+      "end": "04:00"
+    }
+  },
+  "durationMinutes": 30,
+  "bufferMinutes": 0,
+  "stepMinutes": 15
+}

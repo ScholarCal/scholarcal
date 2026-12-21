@@ -1,0 +1,5 @@
+{
+  "latest": "1.0.0",
+  "minimum": "1.0.0",
+  "notes": "Updated by the Desktop release workflow when a v* tag is published. Only native shell changes (electron/, the bundled companion's main process, entitlements, icons) need a new desktop build; the app UI loads scholarcal.com and updates on every web deploy."
+}

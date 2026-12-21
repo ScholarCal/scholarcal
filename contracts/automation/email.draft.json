@@ -1,0 +1,21 @@
+{
+  "$id": "contracts/automation/email.draft.json",
+  "type": "object",
+  "required": ["contract", "payload", "risk", "confirm", "idempotency_key"],
+  "properties": {
+    "contract": { "const": "email.draft" },
+    "risk": { "const": "LOW" },
+    "confirm": { "type": "boolean" },
+    "idempotency_key": { "type": "string", "minLength": 8 },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "to": { "type": "array", "items": { "type": "string", "format": "email" } },
+        "subject": { "type": "string" },
+        "intent": { "type": "string" },
+        "tone": { "enum": ["formal", "casual", "brief"] },
+        "instructions": { "type": "string" }
+      }
+    }
+  }
+}

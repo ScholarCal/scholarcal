@@ -1,0 +1,18 @@
+{
+  "$id": "contracts/automation/gmail.read.json",
+  "type": "object",
+  "required": ["contract", "payload", "risk", "confirm", "idempotency_key"],
+  "properties": {
+    "contract": { "const": "gmail.read" },
+    "risk": { "const": "LOW" },
+    "confirm": { "type": "boolean" },
+    "idempotency_key": { "type": "string", "minLength": 8 },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "max_items": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "query": { "type": "string" }
+      }
+    }
+  }
+}

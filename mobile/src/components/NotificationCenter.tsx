@@ -1,0 +1,67 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ModalSheet } from './ModalSheet'
+import { createPortal } from 'react-dom'
+import { Bell, X } from 'lucide-react'
+import { apiJson } from '../lib/api'
+import { contractTap, holdContract } from '../lib/contracts'
+import { deepLinkFromPushData } from '../lib/deepLinks'
+import type { DeepLinkTarget } from '../types'
+import type { InAppNotification } from '../../../lib/notifications/inApp'
+import type { PendingRequest } from '../../../lib/requests/pendingRequests'
+import { ReminderContent } from '../../../src/components/notifications/EventCountdown'
+import { InvitationInbox } from '../../../src/components/notifications/InvitationInbox'
+import { NOTIFICATIONS_CHANGED } from '../../../lib/requests/invitationActions'
+import { useMobileAuth } from '../AuthContext'
+
+export function NotificationCenter({ onOpen }: { onOpen: (target: DeepLinkTarget) => void }) {
+  const { user } = useMobileAuth()
+  const [open, setOpen] = useState(false)
+  const [items, setItems] = useState<InAppNotification[]>([])
+  const [count, setCount] = useState(0)
+  const [error, setError] = useState('')
+  const accountRef = useRef(user?.id ?? null)
+  const refresh = useCallback(async () => {
+    const account = accountRef.current
+    try {
+      const [inbox, invitations] = await Promise.all([
+        apiJson<{ notifications: InAppNotification[] }>('/api/notifications/in-app'),
+        apiJson<{ requests: PendingRequest[] }>('/api/requests'),
+      ])
+      // A response started under the previous account must not land.
+      if (account !== accountRef.current) return
+      const ids = new Set(invitations.requests.flatMap(item => [item.id, ...('negotiationId' in item.acceptRef ? [item.acceptRef.negotiationId] : [])]))
+      const visible = inbox.notifications.filter(item => ![item.payload?.negotiation_id,item.payload?.invitation_id,item.payload?.agent_message_id].some(id => typeof id === 'string' && ids.has(id)))
+      setItems(visible); setCount(visible.length + invitations.requests.length); setError('')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Notifications could not be loaded.') }
+  }, [])
+  // Account switch: drop the previous account's notifications before the new
+  // account's first refresh (which may fail) so they are never shown.
+  useEffect(() => {
+    accountRef.current = user?.id ?? null
+    setItems([]); setCount(0); setError('')
+  }, [user?.id])
+  useEffect(() => {
+    let active = true
+    const load = () => { if (active && document.visibilityState !== 'hidden') void refresh() }
+    load(); const timer = window.setInterval(load, 15_000)
+    window.addEventListener('focus', load); window.addEventListener(NOTIFICATIONS_CHANGED, load)
+    return () => { active=false; clearInterval(timer); window.removeEventListener('focus', load); window.removeEventListener(NOTIFICATIONS_CHANGED, load) }
+  }, [refresh, user?.id])
+  const read = async (item: InAppNotification) => {
+    try {
+      await apiJson('/api/notifications/in-app', { method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:item.id,status:'read'}) })
+      setItems(current => current.filter(row => row.id !== item.id)); window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED))
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not mark as read.') }
+  }
+  return <>
+    <button className="fab-bubble primary notification-launcher" aria-label={`Notifications${count ? `, ${count} unread` : ''}`} onClick={() => { setOpen(true); void refresh() }}><Bell />{count > 0 && <span className="tab-badge">{count > 99 ? '99+' : count}</span>}</button>
+    {open && createPortal(<ModalSheet onClose={() => setOpen(false)} backdropClassName="mobile-notification-backdrop"
+      sheetClassName="mobile-notification-panel" labelledBy="mobile-notification-title" showHandle={false}>
+      <header><h2 id="mobile-notification-title">Notifications</h2><button autoFocus type="button" className="icon-button" aria-label="Close notifications" onClick={() => setOpen(false)}><X /></button></header>
+      {error && <p role="alert" className="notice error">{error} <button onClick={() => void refresh()}>Retry</button></p>}
+      <InvitationInbox request={apiJson} identity={user?.id ?? null} />
+      {count === 0 && !error && <p>All caught up.</p>}
+      {items.map(item => <article key={item.id} className="invitation-card"><ReminderContent item={item} /><small>{new Date(item.sent_at ?? item.scheduled_for).toLocaleString()}</small><div className="invitation-actions"><button type="button" onClick={() => { const contract=contractTap('tap',item.payload ?? {}); if(contract){setOpen(false);holdContract(contract);return} const target=deepLinkFromPushData(item.payload ?? {}); if (target) { setOpen(false); onOpen(target) } }}>Open</button><button type="button" onClick={() => void read(item)}>Mark read</button></div></article>)}
+    </ModalSheet>, document.body)}
+  </>
+}

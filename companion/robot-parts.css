@@ -1,0 +1,35 @@
+.sc-robot { --light: #d7fff0; --metal: #74b8aa; --glow: #a3fadc }
+.sc-robot[data-shell=Lilac] { --light: #ece4ff; --metal: #a693c6; --glow: #debeff }
+.sc-robot[data-shell=Apricot] { --light: #ffebc9; --metal: #db986f; --glow: #ffcf9d }
+.sc-robot .happy, .sc-robot .sleep, .sc-robot[data-face=Cheerful] .eyes, .sc-robot[data-face=Sleepy] .eyes { display: none }
+.sc-robot[data-face=Cheerful] .happy, .sc-robot[data-face=Sleepy] .sleep { display: inline }
+.sc-robot[data-recording=true] .lamp { stroke: #ff8279 }
+.sc-robot[data-head=Boxy] .head, .sc-robot[data-head=Boxy] .visor { rx: 6px }
+.sc-robot[data-head=Capsule] .head { rx: 30px }
+.sc-robot[data-head=Capsule] .visor { rx: 18px }
+.sc-robot .antenna, .sc-robot .talking-mouth, .sc-robot[data-accessory=Antenna] .tabs, .sc-robot[data-accessory=None] .tabs { display: none }
+.sc-robot[data-accessory=Antenna] .antenna { display: inline }
+.sc-robot[data-speaking=true] .smile { display: none }
+.sc-robot[data-speaking=true] .talking-mouth {
+  display: inline;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: robot-talk 320ms linear infinite alternate;
+}
+@keyframes robot-talk {
+  0%, 70% { transform: scale(1.1, .35) }
+  35%, 100% { transform: scale(.85, 1.2) }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-robot[data-speaking=true] .talking-mouth { animation: none }
+}
+
+.sc-robot .stern, .sc-robot .angry, .sc-robot .frown, .sc-robot:is([data-face=Stern], [data-face=Angry]) :is(.eyes, .smile) { display: none }
+.sc-robot[data-face=Stern] .stern, .sc-robot[data-face=Angry] .angry, .sc-robot:is([data-face=Stern], [data-face=Angry]):not([data-speaking=true]) .frown { display: inline }
+
+/* CMP-008: while the companion panel is open the robot points at it. */
+.sc-robot .arm-point-l, .sc-robot .arm-point-r, .sc-robot[data-panel=left] .arm-l, .sc-robot[data-panel=right] .arm-r { display: none }
+.sc-robot[data-panel=left] .arm-point-l, .sc-robot[data-panel=right] .arm-point-r { display: inline }
+/* STD-007: while a flashcard is up the robot points at it (above, on his left). */
+.sc-robot[data-study=true] .arm-l { display: none }
+.sc-robot[data-study=true] .arm-point-l { display: inline; transform-box: fill-box; transform-origin: 100% 40%; transform: rotate(38deg) }

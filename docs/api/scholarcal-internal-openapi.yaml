@@ -1,0 +1,404 @@
+openapi: 3.1.0
+info:
+  title: ScholarCal internal, session and webhook routes
+  version: 1.0.0
+  description: |
+    NOT PUBLIC and NOT served at /openapi.yaml. Session-only app routes, OAuth callbacks, incoming webhooks and
+    ESP32 board firmware routes that used to sit in docs/api/scholarcal-openapi.yaml. Kept here as reference for
+    reviewers (for example the Zoom app submission) and firmware work. The public agent contract is
+    docs/api/scholarcal-openapi.yaml.
+servers:
+  - url: https://scholarcal.com
+    description: Production
+tags:
+  - name: Zoom OAuth
+  - name: Meetings
+  - name: Webhooks
+  - name: Hardware firmware
+  - name: App session
+paths:
+  /api/companion/decks:
+    get:
+      operationId: listCompanionDecks
+      tags: [Public API]
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: query, name: after, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Page of deck summaries and nullable next cursor }
+        '400': { description: Invalid cursor }
+        '401': { description: Session required }
+        '403': { description: Desktop companion unavailable for this plan }
+  /api/companion/decks/{deckId}:
+    get:
+      operationId: getCompanionDeck
+      tags: [Public API]
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: deckId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Deck summary and Q/A cards with optional topics and source labels }
+        '400': { description: Invalid deck id }
+        '401': { description: Session required }
+        '403': { description: Desktop companion unavailable for this plan }
+        '404': { description: Deck not found }
+  /api/notes:
+    post:
+      operationId: createNote
+      tags: [Public API]
+      description: Accepts an owner session, Supabase bearer, or API key with agent:write. For owners in the live credits beta, keys must have a policy allowing writes.
+      security:
+        - scholarCalApiKey: []
+        - supabaseBearer: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NoteCreate' }
+      responses:
+        '200': { description: Replayed create }
+        '201': { description: Created note }
+        '400': { description: Invalid input }
+        '401': { description: Unauthorized }
+        '403': { description: Agent writes forbidden }
+        '503': { description: Agent policy unavailable }
+  /api/notes/{noteId}:
+    patch:
+      operationId: updateNote
+      tags: [Public API]
+      description: Accepts an owner session, Supabase bearer, or API key with agent:write. For owners in the live credits beta, keys must have a policy allowing writes.
+      security:
+        - scholarCalApiKey: []
+        - supabaseBearer: []
+        - sessionCookie: []
+      parameters:
+        - { in: path, name: noteId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NoteUpdate' }
+      responses:
+        '200': { description: Updated note or replayed mutation }
+        '400': { description: Invalid input }
+        '401': { description: Unauthorized }
+        '403': { description: Agent writes forbidden }
+        '404': { description: Note not found }
+        '409': { description: Version or mutation conflict }
+        '503': { description: Agent policy unavailable }
+  /api/hardware/v1/claim:
+    post:
+      operationId: claim_hardware
+      summary: Exchange a single-use pairing code for a device token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pairing_code, hardware_id, firmware, capabilities]
+              properties:
+                pairing_code: { type: string, minLength: 8, maxLength: 8 }
+                hardware_id: { type: string, minLength: 1, maxLength: 128 }
+                firmware: { type: string, minLength: 1, maxLength: 128 }
+                capabilities: { $ref: '#/components/schemas/HardwareCapabilities' }
+      responses:
+        '200':
+          description: Store this token securely on the board. It is shown once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device_id, device_token]
+                properties:
+                  device_id: { type: string, format: uuid }
+                  device_token: { type: string }
+        '400': { description: Invalid or expired pairing or incompatible board }
+        '429': { description: Five failed attempts per IP in ten minutes }
+  /api/hardware/v1/poll:
+    get:
+      operationId: poll_hardware
+      summary: Mark up to five due commands delivered in oldest-first order
+      security: [{ hardwareToken: [] }]
+      responses:
+        '200':
+          description: Poll again after poll_after_ms milliseconds
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [server_time, poll_after_ms, commands]
+                properties:
+                  server_time: { type: string, format: date-time }
+                  poll_after_ms: { type: integer, default: 3000 }
+                  commands:
+                    type: array
+                    maxItems: 5
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/HardwareAction'
+                        - { type: object, required: [id], properties: { id: { type: string, format: uuid } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429':
+          description: One poll per second per board
+          headers:
+            Retry-After: { schema: { type: integer, const: 1 } }
+  /api/hardware/v1/commands/{id}/result:
+    parameters: [{ $ref: '#/components/parameters/HardwareId' }]
+    post:
+      operationId: report_hardware_result
+      summary: Complete a delivered command once
+      security: [{ hardwareToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              additionalProperties: false
+              properties:
+                status: { enum: [done, failed] }
+                error: { type: string, maxLength: 1024 }
+                state: { type: object }
+      responses:
+        '200': { description: Result saved, content: { application/json: { schema: { type: object, properties: { ok: { const: true } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: No matching delivered command }
+  /api/integrations/zoom/oauth/start:
+    get:
+      tags: [Zoom OAuth]
+      summary: Begin Zoom authorization
+      security: [{ sessionCookie: [] }]
+      responses:
+        '302': { description: Redirect to Zoom authorization }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/integrations/zoom/oauth/callback:
+    get:
+      tags: [Zoom OAuth]
+      summary: Complete Zoom authorization
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+      responses:
+        '302': { description: Zoom connection stored; redirect to ScholarCal settings }
+        '400': { description: Missing or invalid OAuth state }
+  /api/integrations/zoom/deauthorization:
+    post:
+      tags: [Webhooks]
+      summary: Receive Zoom app deauthorization
+      description: Verifies Zoom v0 HMAC headers with a five-minute replay window, then deletes the matching Zoom connection and tokens.
+      security: [{ zoomWebhookSignature: [] }]
+      parameters:
+        - { name: x-zm-request-timestamp, in: header, required: true, schema: { type: string } }
+        - { name: x-zm-signature, in: header, required: true, schema: { type: string, pattern: '^v0=' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ZoomDeauthorization' }
+      responses:
+        '200': { description: Connection data deleted }
+        '401': { description: Missing, stale, or invalid signature }
+  /api/meetings/schedule:
+    post:
+      tags: [Meetings]
+      summary: Schedule a Google Meet, Teams, or Zoom meeting
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScheduleMeeting' }
+      responses:
+        '201':
+          description: Provider meeting and ScholarCal event created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScheduledMeetingResponse' }
+        '400': { description: Invalid request }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '502': { description: Provider or persistence failure }
+  /api/meetings/start:
+    post:
+      tags: [Meetings]
+      summary: Start native capture or an optional external meeting assistant
+      security: [{ sessionCookie: [] }, { scholarCalApiKey: [] }]
+      responses:
+        '200': { description: Capture session started }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/meetings/provider/callback:
+    post:
+      tags: [Webhooks]
+      summary: Receive transcript and status from the trusted external recorder
+      security: [{ recorderHmac: [] }]
+      parameters:
+        - { name: x-meetings-signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                meeting_id: { type: string, format: uuid }
+                external_session_id: { type: string }
+                event: { type: string, enum: [transcript.ready, summary.ready, recommendations.ready, meeting.failed] }
+                transcript: { type: object }
+      responses:
+        '200': { description: Callback applied }
+        '401': { description: Invalid HMAC signature }
+components:
+  parameters:
+    HardwareId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  securitySchemes:
+    supabaseBearer: { type: http, scheme: bearer, bearerFormat: JWT }
+    hardwareToken: { type: http, scheme: bearer, bearerFormat: ESP32-device-token }
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sb-access-token
+      description: Supabase-authenticated ScholarCal web session. Actual cookie name may include the project reference.
+    scholarCalApiKey:
+      type: http
+      scheme: bearer
+      bearerFormat: sc-API-key
+      description: Bearer API key beginning with sc-. Keys are SHA-256 hashed at rest and scope checked.
+    zoomWebhookSignature:
+      type: apiKey
+      in: header
+      name: x-zm-signature
+      description: HMAC-SHA256 of v0:{timestamp}:{raw_body} using ZOOM_WEBHOOK_SECRET_TOKEN.
+    recorderHmac:
+      type: apiKey
+      in: header
+      name: x-meetings-signature
+      description: HMAC-SHA256 of the raw body using MEETINGS_WEBHOOK_SECRET.
+  responses:
+    Unauthorized:
+      description: Authentication failed
+  schemas:
+    NoteFields:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 300 }
+        markdown: { type: string, maxLength: 1000000 }
+        content_json:
+          type: object
+          required: [type]
+          properties:
+            type: { const: doc }
+            content: { type: array, items: { type: object } }
+        course_name: { type: [string, 'null'], maxLength: 200 }
+        course_id: { type: [string, 'null'], format: uuid }
+        meeting_id: { type: [string, 'null'], format: uuid }
+        tags: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 64 } }
+        is_pinned: { type: boolean }
+        occurred_at: { type: [string, 'null'], format: date-time }
+        client_mutation_id: { type: string, format: uuid }
+      not: { required: [markdown, content_json] }
+    NoteCreate:
+      allOf:
+        - $ref: '#/components/schemas/NoteFields'
+        - type: object
+          properties:
+            schema_version: { const: 1 }
+            source_provider: { enum: [scholarcal, bettercampus, generic] }
+            source_external_id: { type: [string, 'null'], maxLength: 500 }
+            source_metadata: { type: object }
+    NoteUpdate:
+      allOf:
+        - $ref: '#/components/schemas/NoteFields'
+        - type: object
+          required: [expected_version]
+          properties:
+            expected_version: { type: integer, minimum: 1 }
+            archived_at: { type: [string, 'null'], format: date-time }
+    HardwareCapabilities:
+      type: array
+      minItems: 1
+      maxItems: 2
+      uniqueItems: true
+      items: { enum: [light, speaker] }
+    HardwareAction:
+      type: object
+      required: [action, params]
+      oneOf:
+        - properties:
+            action: { const: light.set }
+            params:
+              type: object
+              additionalProperties: false
+              required: ['on']
+              properties:
+                'on': { type: boolean }
+                brightness: { type: integer, minimum: 0, maximum: 255 }
+                color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        - properties:
+            action: { const: light.blink }
+            params:
+              type: object
+              additionalProperties: false
+              required: [times, interval_ms]
+              properties:
+                times: { type: integer, minimum: 1, maximum: 20 }
+                interval_ms: { type: integer, minimum: 100, maximum: 2000 }
+        - properties:
+            action: { const: speaker.tone }
+            params:
+              type: object
+              additionalProperties: false
+              required: [freq_hz, duration_ms]
+              properties:
+                freq_hz: { type: integer, minimum: 50, maximum: 8000 }
+                duration_ms: { type: integer, minimum: 20, maximum: 5000 }
+        - properties:
+            action: { const: speaker.chime }
+            params:
+              type: object
+              additionalProperties: false
+              required: [pattern]
+              properties:
+                pattern: { enum: [reminder, success, alert] }
+    ZoomDeauthorization:
+      type: object
+      required: [event, payload]
+      properties:
+        event: { const: app_deauthorized }
+        event_ts: { type: integer }
+        payload:
+          type: object
+          required: [account_id, user_id, client_id, deauthorization_time, signature]
+          properties:
+            account_id: { type: string }
+            user_id: { type: string }
+            client_id: { type: string }
+            deauthorization_time: { type: string, format: date-time }
+            signature: { type: string }
+    ScheduleMeeting:
+      type: object
+      required: [title, start_time, end_time, timezone, provider, recipients, connection_ids, idempotency_key]
+      properties:
+        title: { type: string, maxLength: 300 }
+        description: { type: string, maxLength: 4000 }
+        start_time: { type: string, format: date-time }
+        end_time: { type: string, format: date-time }
+        timezone: { type: string }
+        provider: { type: string, enum: [google, microsoft, zoom] }
+        recipients: { type: array, maxItems: 100, items: { type: string, format: email } }
+        connection_ids: { type: array, maxItems: 100, items: { type: string, format: uuid } }
+        idempotency_key: { type: string, format: uuid }
+    ScheduledMeetingResponse:
+      type: object
+      properties:
+        success: { const: true }
+        event: { type: object }
+        conference:
+          type: object
+          properties:
+            type: { type: string, enum: [meet, teams, zoom] }
+            link: { type: string, format: uri }
+            id: { type: [string, "null"] }
+        invitation_warnings: { type: array, items: { type: string } }

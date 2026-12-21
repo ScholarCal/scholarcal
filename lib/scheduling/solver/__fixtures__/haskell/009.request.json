@@ -1,0 +1,45 @@
+{
+  "timezone": "America/Los_Angeles",
+  "window": {
+    "start": "2026-06-10T15:00:00Z",
+    "end": "2026-06-11T01:00:00Z"
+  },
+  "busy": [
+    {
+      "start": "2026-06-10T18:00:00Z",
+      "end": "2026-06-10T19:00:00Z"
+    }
+  ],
+  "workingHours": {
+    "monday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "tuesday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "wednesday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "thursday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "friday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "saturday": null,
+    "sunday": null
+  },
+  "durationMinutes": 30,
+  "bufferMinutes": 10,
+  "counterpartyBusy": [
+    {
+      "start": "2026-06-10T21:00:00Z",
+      "end": "2026-06-10T22:00:00Z"
+    }
+  ]
+}

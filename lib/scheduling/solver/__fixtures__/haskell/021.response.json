@@ -1,0 +1,1 @@
+{"slots":[{"end":"2026-05-15T12:30:00Z","localEnd":"2026-05-15T12:30:00+00:00","localStart":"2026-05-15T12:00:00+00:00","reason":"inside preferred afternoon (12:00-17:00) (+40); starts on the hour :00 (+15); earliness (+18); 450m gap slack (+15)","score":88,"start":"2026-05-15T12:00:00Z"}],"status":"ok","timezone":"UTC","totalCandidatesConsidered":31}

@@ -1,0 +1,25 @@
+{
+  "$id": "contracts/automation/gmail.clean.json",
+  "type": "object",
+  "required": ["contract", "payload", "risk", "confirm", "idempotency_key"],
+  "properties": {
+    "contract": { "const": "gmail.clean" },
+    "risk": { "enum": ["LOW", "HIGH"] },
+    "confirm": { "type": "boolean" },
+    "idempotency_key": { "type": "string", "minLength": 8 },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "provider": { "const": "google" },
+        "message_ids": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+        "gmail_message_ids": { "type": "array", "items": { "type": "string" } },
+        "query": { "type": "string" },
+        "max_items": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "allowed_actions": {
+          "type": "array",
+          "items": { "enum": ["archive", "mark_read", "trash", "delete"] }
+        }
+      }
+    }
+  }
+}

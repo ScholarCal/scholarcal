@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ScholarCal</string>
+    <string name="title_activity_main">ScholarCal</string>
+    <string name="package_name">com.scholarcal.app</string>
+    <string name="custom_url_scheme">com.scholarcal.app</string>
+</resources>

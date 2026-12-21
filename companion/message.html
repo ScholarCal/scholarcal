@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+<title>Message an agent</title>
+<link rel="stylesheet" href="message.css">
+</head>
+<body>
+<main>
+  <h1>Message an agent</h1>
+  <p class="hint" id="hint">The agent on the computer you pick starts on your message right away.</p>
+  <form id="form">
+    <div class="row">
+      <label for="to">To</label>
+      <select id="to" required></select>
+    </div>
+    <div class="row">
+      <label for="runtime">Agent</label>
+      <select id="runtime"></select>
+    </div>
+    <div class="row">
+      <label for="model">Model</label>
+      <input id="model" type="text" maxlength="128" placeholder="Agent default" autocomplete="off" spellcheck="false">
+    </div>
+    <p class="thread" id="thread" hidden><span id="thread-text"></span> <button type="button" id="thread-clear" class="link">Start a new conversation</button></p>
+    <label for="body" class="sr">Message</label>
+    <textarea id="body" rows="4" maxlength="8000" placeholder="What should the agent do?" required></textarea>
+    <div class="actions">
+      <span class="status" id="status" role="status"></span>
+      <button type="button" id="stop" class="secondary" hidden>Stop jobs on this computer</button>
+      <button type="submit" id="send">Send</button>
+    </div>
+  </form>
+  <h2>Recent</h2>
+  <ul id="list"></ul>
+  <p class="empty" id="empty" hidden>No messages yet.</p>
+</main>
+<script src="message-page.js"></script>
+</body></html>

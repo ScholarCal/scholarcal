@@ -1,0 +1,14 @@
+.scholarcal-appearance { flex-shrink: 0; font-size: 12px; padding: 7px 18px; border-bottom: 1px solid hsl(var(--border, 220 15% 25%)); background: hsl(var(--background, 225 25% 8%) / .9); color: inherit; }
+.scholarcal-appearance summary { cursor: pointer; opacity: .8; }
+.scholarcal-appearance[open] { max-height: 190px; overflow: auto; }
+.scholarcal-background-options { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.scholarcal-background-options button { border: 1px solid #64748b60; border-radius: 6px; padding: 7px 11px; background: hsl(var(--background, 225 25% 8%) / .9); color: inherit; cursor: pointer; }
+.scholarcal-background-options button[aria-pressed='true'] { border-color: #4a7dff; }
+.scholarcal-background-options button:disabled { opacity: .5; cursor: wait; }
+.scholarcal-appearance input { max-width: 100%; margin: 8px 0; font-size: 12px; }
+.scholarcal-appearance p { margin: 0; font-size: 11px; opacity: .8; }
+[data-scholarcal-background] .scholarcal-shell { background-image: var(--scholarcal-background); background-size: cover; background-position: center; background-attachment: fixed; }
+[data-scholarcal-background] .scholarcal-shell > main,
+[data-scholarcal-background] .scholarcal-shell > div > main { background-color: transparent; }
+[data-scholarcal-background] .scholarcal-shell .bg-background { background-color: hsl(var(--background) / .78); }
+[data-scholarcal-background] .scholarcal-shell .bg-card { background-color: hsl(var(--card) / .88); }

@@ -1,0 +1,99 @@
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+
+# Environment files — never commit real credentials
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+scholarcal.env
+scholarcal-credentials.json
+
+# Quarantine — legacy code with potentially live credentials
+../_quarantine/
+
+# Supabase local dev
+supabase/.branches
+supabase/.temp
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# TypeScript build cache
+tsconfig.tsbuildinfo
+
+# Supabase CLI temp (project refs, pooler URLs)
+src/supabase/.temp/
+
+# Nyquest config with secrets (use nyquest.yaml.example)
+nyquest-2.0.0/nyquest.yaml
+nyquest-2.0.0/logs/
+nyquest-2.0.0/venv/
+
+# Editor
+.DS_Store
+*:Zone.Identifier
+*.pem
+# Apple auth keys (Sign in with Apple / APNs) — private keys, never commit
+*.p8
+AuthKey_*.p8
+*.swp
+.vscode/
+.idea/
+.vercel
+
+# Electron build artifacts (863MB of binaries — host on CDN/releases, not git)
+electron/dist/
+electron/dist-debug/
+electron/node_modules/
+
+# Desktop binaries — publish via GitHub Releases, not git (GitHub blocks >100MB files)
+public/downloads/*.exe
+public/downloads/*.AppImage
+public/downloads/*.deb
+public/downloads/*.zip
+
+# Capacitor mobile build output and native toolchain caches
+mobile/dist/
+ios/App/Pods/
+ios/DerivedData/
+ios/App/App/public/
+android/.gradle/
+android/.idea/
+android/local.properties
+android/app/google-services.json
+ios/App/App/GoogleService-Info.plist
+android/**/build/
+android/app/src/main/assets/public/
+*.jks
+*.keystore
+public/downloads/*.dmg
+
+# Reproducible Chrome Web Store release artifacts
+/dist/extensions/
+/mcp-server/dist/
+.env*
+
+# Local debugging + testing artifacts (screenshots, reports, dev-only DB grants)
+debugging_screenshots/
+ios_debug_screenshots/
+TESTINGANDDEBUGGING_REPORTS/
+
+# Scratch build/test logs and one-off helper scripts
+work/
+
+# Third-party contact data (leads/prospects). Never commit: these are other
+# people's names, emails, phones and addresses, and a commit is permanent.
+# Import into the outreach_leads table instead of reading loose files at send time.
+*.csv
+!docs/**/*.csv
+
+# Demo video renders (large binaries; publish to YouTube, not git)
+demo-out/

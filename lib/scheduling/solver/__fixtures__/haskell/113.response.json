@@ -1,0 +1,1 @@
+{"slots":[{"end":"2026-07-15T21:00:00Z","localEnd":"2026-07-15T17:00:00-04:00","localStart":"2026-07-15T09:00:00-04:00","reason":"no time-of-day preference (+20); starts on the hour :00 (+15); earliness (+15); 0m gap slack (+0)","score":50,"start":"2026-07-15T13:00:00Z"}],"status":"ok","timezone":"America/New_York","totalCandidatesConsidered":1}

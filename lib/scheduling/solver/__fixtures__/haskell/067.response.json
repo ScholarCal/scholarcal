@@ -1,0 +1,1 @@
+{"slots":[{"end":"2026-06-01T10:45:00Z","localEnd":"2026-06-01T10:45:00+00:00","localStart":"2026-06-01T10:15:00+00:00","reason":"no time-of-day preference (+20); starts on quarter-hour (+5); earliness (+15); 0m gap slack (+0)","score":40,"start":"2026-06-01T10:15:00Z"}],"status":"ok","timezone":"UTC","totalCandidatesConsidered":1}

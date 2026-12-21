@@ -1,0 +1,21 @@
+{
+  "$id": "contracts/automation/inbox.clean.json",
+  "type": "object",
+  "required": ["contract", "payload", "risk", "confirm", "idempotency_key"],
+  "properties": {
+    "contract": { "const": "inbox.clean" },
+    "risk": { "enum": ["LOW", "MED"] },
+    "confirm": { "type": "boolean" },
+    "idempotency_key": { "type": "string", "minLength": 8 },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "max_items": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "allowed_actions": {
+          "type": "array",
+          "items": { "enum": ["archive", "label", "mark_read"] }
+        }
+      }
+    }
+  }
+}

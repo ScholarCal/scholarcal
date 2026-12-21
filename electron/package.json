@@ -1,0 +1,131 @@
+{
+  "name": "scholarcal-desktop",
+  "version": "1.0.1",
+  "main": "entry.js",
+  "description": "ScholarCal Desktop App",
+  "author": "ScholarCal Team <team@scholarcal.com>",
+  "homepage": "https://scholarcal.com",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "dist:mac": "electron-builder --mac dmg zip --arm64 --x64",
+    "dist:win": "electron-builder --win nsis --x64 --arm64",
+    "dist:linux": "electron-builder --linux AppImage deb --x64 --arm64"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.scholarcal.app",
+    "productName": "ScholarCal",
+    "protocols": [
+      {
+        "name": "ScholarCal sign-in",
+        "schemes": [
+          "scholarcal-desktop"
+        ]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "notarize": {
+        "teamId": "KC39RL5C7W"
+      },
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "ScholarCal records meeting and lecture audio so it can transcribe and summarise them for you.",
+        "NSCameraUsageDescription": "ScholarCal uses the camera for video meetings you join from the app."
+      }
+    },
+    "dmg": {
+      "background": "build/background.png",
+      "iconSize": 80,
+      "iconTextSize": 13,
+      "window": {
+        "width": 660,
+        "height": 460
+      },
+      "contents": [
+        {
+          "x": 230,
+          "y": 250,
+          "type": "file"
+        },
+        {
+          "x": 430,
+          "y": 250,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "appxManifestCreated": "./build/configure-store-manifest.js",
+    "appx": {
+      "identityName": "PLACEHOLDER.ScholarCal",
+      "publisher": "CN=PLACEHOLDER",
+      "publisherDisplayName": "PLACEHOLDER Publisher",
+      "applicationId": "PLACEHOLDERScholarCal",
+      "displayName": "PLACEHOLDER Display Name",
+      "artifactName": "${productName}-Store-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        {
+          "target": "appx",
+          "arch": ["x64", "arm64"]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "${productName}-Setup-${version}-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "maintainer": "ScholarCal Team <team@scholarcal.com>",
+      "category": "Utility",
+      "icon": "build/icons/512x512.png",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "directories": {
+      "output": "dist"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ethanrxla",
+        "repo": "smartcalendar",
+        "releaseType": "draft"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "../companion",
+        "to": "companion",
+        "filter": [
+          "*.js",
+          "*.html",
+          "*.css",
+          "robot*",
+          "package.json",
+          "build/icon.png"
+        ]
+      }
+    ]
+  }
+}

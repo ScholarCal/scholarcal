@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#0b1228"/><stop offset=".5" stop-color="#15103b"/><stop offset="1" stop-color="#065f67"/></linearGradient>
+    <linearGradient id="card" x1="0" x2="1"><stop stop-color="#18234c"/><stop offset="1" stop-color="#122b4b"/></linearGradient>
+    <filter id="shadow"><feDropShadow dx="0" dy="20" stdDeviation="22" flood-color="#000" flood-opacity=".36"/></filter>
+  </defs>
+  <rect width="1280" height="800" fill="url(#bg)"/>
+  <circle cx="1080" cy="105" r="280" fill="#3a2f8d" opacity=".5"/><circle cx="120" cy="790" r="310" fill="#067b72" opacity=".35"/>
+  <text x="82" y="104" font-family="Arial, sans-serif" font-size="41" font-weight="700" fill="white">ScholarCal</text>
+  <text x="84" y="145" font-family="Arial, sans-serif" font-size="21" fill="#b9c8ed">Your academic workspace, right in Chrome.</text>
+  <g filter="url(#shadow)">
+    <rect x="80" y="202" width="1120" height="504" rx="25" fill="#f7f9ff"/>
+    <rect x="80" y="202" width="1120" height="57" rx="25" fill="#e7edf8"/>
+    <circle cx="118" cy="230" r="8" fill="#ff6a6a"/><circle cx="144" cy="230" r="8" fill="#ffc557"/><circle cx="170" cy="230" r="8" fill="#6cce7e"/>
+    <text x="220" y="237" font-family="Arial, sans-serif" font-size="17" font-weight="600" fill="#51627d">scholarcal.com  •  Side panel</text>
+    <rect x="80" y="259" width="190" height="447" fill="#172449"/>
+    <text x="107" y="309" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="white">ScholarCal</text>
+    <g font-family="Arial, sans-serif" font-size="17" fill="#c9d5f3"><text x="110" y="360">▣  Calendar</text><text x="110" y="405">✦  Assistant</text><text x="110" y="450">＋  Create</text><text x="110" y="495">▤  Notes</text><text x="110" y="540">◉  Recorder</text></g>
+    <rect x="286" y="286" width="525" height="389" rx="18" fill="url(#card)"/>
+    <text x="320" y="335" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="white">This week</text>
+    <text x="320" y="365" font-family="Arial, sans-serif" font-size="15" fill="#b9c8ed">September 14 – 20</text>
+    <g font-family="Arial, sans-serif" font-size="15" fill="#aebde2"><text x="326" y="410">MON</text><text x="407" y="410">TUE</text><text x="488" y="410">WED</text><text x="569" y="410">THU</text><text x="650" y="410">FRI</text><text x="731" y="410">SAT</text></g>
+    <g stroke="#45577f" stroke-width="1"><path d="M320 435H778M320 489H778M320 543H778M320 597H778"/><path d="M380 428V625M461 428V625M542 428V625M623 428V625M704 428V625"/></g>
+    <rect x="469" y="445" width="139" height="34" rx="10" fill="#65d7c2"/><text x="482" y="467" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#0b2440">Biology lecture</text>
+    <rect x="390" y="500" width="142" height="34" rx="10" fill="#a78bfa"/><text x="403" y="522" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="white">Study block</text>
+    <rect x="632" y="553" width="129" height="34" rx="10" fill="#ffb95e"/><text x="645" y="575" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#382600">Assignment due</text>
+    <rect x="835" y="286" width="332" height="389" rx="18" fill="#ffffff" stroke="#dce4f2"/>
+    <text x="866" y="333" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#182449">Notes</text>
+    <text x="866" y="360" font-family="Arial, sans-serif" font-size="14" fill="#687895">Browse, write, and review in one place</text>
+    <rect x="862" y="388" width="278" height="84" rx="12" fill="#eff3fb"/><text x="881" y="420" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#1e2d51">Cell biology review</text><text x="881" y="447" font-family="Arial, sans-serif" font-size="14" fill="#667797">Key ideas from today’s lecture</text>
+    <rect x="862" y="489" width="278" height="84" rx="12" fill="#eff3fb"/><text x="881" y="521" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#1e2d51">Friday study plan</text><text x="881" y="548" font-family="Arial, sans-serif" font-size="14" fill="#667797">Three focused sessions scheduled</text>
+    <rect x="862" y="602" width="178" height="42" rx="21" fill="#3559d8"/><text x="888" y="629" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="white">Open all notes</text>
+  </g>
+  <text x="84" y="754" font-family="Arial, sans-serif" font-size="19" fill="#d7e4ff">Plan • Create • Notes • Recorder — built for your study flow</text>
+</svg>

@@ -1,0 +1,61 @@
+<!doctype html>
+<!--
+  One video frame's backdrop: the gradient behind the side panel and the caption.
+
+  Rendered by Chrome (scripts/demo/make-frames.mjs) rather than drawn by ffmpeg,
+  because the ffmpeg here is built without drawtext, and because a browser gives
+  the real typeface and the same rounded plate the product uses. The panel
+  recording is overlaid on top of this image, centred, so nothing here may sit in
+  the middle of the frame.
+
+  Caption text arrives as ?caption= and is inserted as text, never as markup.
+-->
+<meta charset="utf-8">
+<title>ScholarCal demo frame</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; }
+  body {
+    background:
+      radial-gradient(1200px 700px at 22% 18%, rgba(79, 124, 255, 0.28), transparent 60%),
+      radial-gradient(900px 600px at 82% 78%, rgba(146, 87, 255, 0.24), transparent 62%),
+      linear-gradient(160deg, #080c1b 0%, #0d1430 55%, #0a0f24 100%);
+    font-family: Inter, "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: #f7f8ff;
+  }
+  /* A soft plate behind where the panel lands, so its edges never float. */
+  .panel-shadow {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 470px; height: 1000px; border-radius: 30px;
+    background: rgba(4, 7, 18, 0.55);
+    box-shadow: 0 60px 140px rgba(0, 0, 0, 0.6);
+  }
+  .brand {
+    position: absolute; left: 96px; top: 88px;
+    display: flex; align-items: center; gap: 14px;
+    font-size: 30px; font-weight: 600; letter-spacing: 0.01em;
+  }
+  .brand img { width: 40px; height: 40px; }
+  .caption {
+    /* Must clear the centred panel (which starts near x=630), or the overlay
+       draws straight over the words. */
+    position: absolute; left: 96px; bottom: 120px; width: 470px;
+    padding: 20px 26px; border-radius: 18px;
+    background: rgba(6, 10, 24, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    font-size: 34px; line-height: 1.3; font-weight: 600;
+  }
+  .footnote {
+    position: absolute; right: 96px; bottom: 132px;
+    font-size: 22px; color: rgba(247, 248, 255, 0.55);
+  }
+</style>
+<div class="panel-shadow"></div>
+<div class="brand"><img src="../../public/images/brand/scholarcal-agent-orbit.png" alt="">ScholarCal</div>
+<div class="caption" id="caption"></div>
+<div class="footnote" id="footnote"></div>
+<script>
+  const params = new URLSearchParams(location.search)
+  document.getElementById('caption').textContent = params.get('caption') ?? ''
+  document.getElementById('footnote').textContent = params.get('footnote') ?? ''
+</script>

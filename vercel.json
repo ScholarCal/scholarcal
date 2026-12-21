@@ -1,0 +1,12 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "claude/**": false,
+      "codex/**": false
+    }
+  },
+  "crons": [
+    { "path": "/api/automations/scheduled/run", "schedule": "0 6 * * *" },
+    { "path": "/api/cron/reconcile-stale", "schedule": "20 7 * * *" }
+  ]
+}

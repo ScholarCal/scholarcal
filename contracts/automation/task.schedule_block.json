@@ -1,0 +1,21 @@
+{
+  "$id": "contracts/automation/task.schedule_block.json",
+  "type": "object",
+  "required": ["contract", "payload", "risk", "confirm", "idempotency_key"],
+  "properties": {
+    "contract": { "const": "task.schedule_block" },
+    "risk": { "const": "MED" },
+    "confirm": { "type": "boolean" },
+    "idempotency_key": { "type": "string", "minLength": 8 },
+    "payload": {
+      "type": "object",
+      "required": ["task_id", "start_time", "end_time", "tentative"],
+      "properties": {
+        "task_id": { "type": "string", "format": "uuid" },
+        "start_time": { "type": "string", "format": "date-time" },
+        "end_time": { "type": "string", "format": "date-time" },
+        "tentative": { "type": "boolean" }
+      }
+    }
+  }
+}

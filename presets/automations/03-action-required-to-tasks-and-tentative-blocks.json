@@ -1,0 +1,39 @@
+{
+  "name": "Action-Required Emails -> Tasks + Tentative Blocks",
+  "description": "Creates tasks from unread action-required emails, then schedules tentative focus blocks.",
+  "source": "template",
+  "trigger_type": "schedule",
+  "trigger_config": {
+    "cron": "15 * * * *",
+    "timezone": "UTC"
+  },
+  "workflow_spec": {
+    "steps": [
+      {
+        "contract": "task.create",
+        "risk": "LOW",
+        "confirm": false,
+        "payload": {
+          "from_category": "action_required",
+          "max_items": 3,
+          "priority": "high",
+          "status": "ready"
+        }
+      },
+      {
+        "contract": "task.schedule_block",
+        "risk": "MED",
+        "confirm": true,
+        "payload": {
+          "by_query": {
+            "status": "ready",
+            "priority": "high",
+            "limit": 3
+          },
+          "block_duration_minutes": 45,
+          "tentative": true
+        }
+      }
+    ]
+  }
+}

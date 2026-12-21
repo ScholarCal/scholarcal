@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Electron/V8 need JIT and writable executable memory under the hardened
+       runtime; notarization requires these to be declared explicitly. -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+  <key>com.apple.security.cs.allow-dyld-environment-variables</key>
+  <true/>
+  <!-- The app loads the hosted ScholarCal dashboard over the network. -->
+  <key>com.apple.security.network.client</key>
+  <true/>
+  <!--
+    Meeting capture records the microphone. Under the hardened runtime (which
+    this app enables, and notarization requires) macOS gates audio input on this
+    entitlement, and its absence does not surface as an error: getUserMedia
+    resolves, the track is live, the container reports the right duration, and
+    every sample is zero.
+
+    The 1.0.0 build signed 2026-07-27 shipped without it. NSMicrophoneUsageDescription
+    was present, so the app appeared in System Settings > Privacy & Security >
+    Microphone and could be switched on — which made it look permitted while it
+    recorded silence. Every recording made through the desktop app since produced
+    audio of the correct length containing nothing.
+  -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+  <!-- Video calls join through the same shell; declared now so the camera does
+       not repeat the microphone's history. -->
+  <key>com.apple.security.device.camera</key>
+  <true/>
+</dict>
+</plist>

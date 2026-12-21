@@ -1,0 +1,26 @@
+{
+  "name": "Reply Drafting Queue (No Auto-Send)",
+  "description": "Builds draft replies for unread action-required emails. Never auto-sends.",
+  "source": "template",
+  "trigger_type": "schedule",
+  "trigger_config": {
+    "cron": "*/30 * * * *",
+    "timezone": "UTC"
+  },
+  "workflow_spec": {
+    "steps": [
+      {
+        "contract": "email.reply",
+        "risk": "HIGH",
+        "confirm": true,
+        "payload": {
+          "category": "action_required",
+          "unread_only": true,
+          "limit": 10,
+          "send": false,
+          "instructions": "Draft concise professional replies with clear next steps. Do not send."
+        }
+      }
+    ]
+  }
+}

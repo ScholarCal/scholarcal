@@ -1,0 +1,8 @@
+* { box-sizing: border-box }
+body { margin: 0; font: 13px/1.4 system-ui, sans-serif; background: #0b1020; color: #e8ecf6 }
+main { padding: 14px 16px }
+p { margin: 0 0 8px }
+.title { font-weight: 600; font-size: 14px }
+.actions { display: flex; gap: 8px; margin-top: 10px }
+button { font: inherit; border-radius: 999px; padding: 5px 12px; border: 1px solid #4f8cff; background: #4f8cff; color: #fff; cursor: pointer }
+button.secondary { background: transparent; border-color: #3a4560; color: #c9d5ef }

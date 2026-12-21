@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      maximum-scale and user-scalable are what keep this app the size of the
+      phone. Without them WKWebView rescales the whole web view — on focusing
+      any editable under 16px, or on a two-finger pinch — and nothing ever puts
+      the scale back. The result was a Notes screen that rendered zoomed in,
+      then zoomed out at desktop width after Back, and stayed broken on every
+      other tab. Pinch-to-zoom on the month grid is our own CSS gesture, not the
+      browser's, so it still works.
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#070b14" />
+    <title>ScholarCal</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

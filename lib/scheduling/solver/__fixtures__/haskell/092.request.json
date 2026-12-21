@@ -1,0 +1,19 @@
+{
+  "timezone": "UTC",
+  "window": {
+    "start": "2026-06-08T09:00:00Z",
+    "end": "2026-06-08T17:00:00Z"
+  },
+  "busy": [],
+  "workingHours": {
+    "monday": null,
+    "tuesday": null,
+    "wednesday": null,
+    "thursday": null,
+    "friday": null,
+    "saturday": null,
+    "sunday": null
+  },
+  "durationMinutes": 30,
+  "bufferMinutes": 0
+}

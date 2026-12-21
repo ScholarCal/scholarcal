@@ -1,0 +1,1 @@
+{"error":"Invalid JSON request: Error in $.workingHours.end: 24:00 cannot have non-zero minutes or seconds","status":"error"}

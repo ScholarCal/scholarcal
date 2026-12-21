@@ -1,0 +1,16 @@
+.robot-studio { display:grid; justify-items:center; position:relative; }
+.robot-studio .sc-robot { width:100%; max-width:240px; filter:drop-shadow(0 8px 7px #15243230); }
+.robot-studio svg { width:100%; height:auto; }
+.robot-studio details { font:500 .85rem/1.45 system-ui,sans-serif; color:#18383b; background:#edfff7; border:1px solid #87b4a9; border-radius:14px; padding:.45rem .7rem; max-width:100%; }
+.robot-studio summary { cursor:pointer; }
+.robot-studio label { display:flex; gap:.5rem; justify-content:space-between; align-items:center; text-transform:capitalize; margin:.4rem 0; }
+.robot-studio select { font:inherit; color:#18383b; background:white; border:1px solid #9ebfb6; border-radius:6px; max-width:65%; }
+@media (prefers-reduced-motion:no-preference) {
+  .robot-studio .sc-robot { animation:robot-arrive .55s cubic-bezier(.2,.8,.3,1) both; }
+  @keyframes robot-arrive { from { opacity:0; transform:translateY(10px) rotate(-5deg) } to { opacity:1; transform:none } }
+}
+
+/* AST-035: icon-sized head next to text (Assistant pill, chat header). */
+.robot-face .robot-studio { width:100%; height:100%; }
+.robot-face .robot-studio .sc-robot { max-width:none; filter:none; animation:none; }
+.robot-face svg { width:100%; height:100%; }

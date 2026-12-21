@@ -1,0 +1,27 @@
+{
+  "timezone": "America/New_York",
+  "window": {
+    "start": "2026-11-01T05:00:00Z",
+    "end": "2026-11-01T07:00:00Z"
+  },
+  "busy": [
+    {
+      "start": "2026-11-01T05:00:00Z",
+      "end": "2026-11-01T06:00:00Z"
+    }
+  ],
+  "workingHours": {
+    "sunday": {
+      "start": "01:00",
+      "end": "02:00"
+    }
+  },
+  "durationMinutes": 15,
+  "bufferMinutes": 0,
+  "counterpartyBusy": [
+    {
+      "start": "2026-11-01T06:00:00Z",
+      "end": "2026-11-01T07:00:00Z"
+    }
+  ]
+}

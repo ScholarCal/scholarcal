@@ -1,0 +1,15 @@
+# ScholarCal
+
+> ScholarCal is the calendar you and your AI agent both use. It supports Google's Agent2Agent (A2A) protocol, Model Context Protocol (MCP) and a REST API.
+
+Plan in plain language, combine Canvas deadlines with Google Calendar and Outlook, set reminders, share booking links and summarize recorded meetings.
+
+## Agent connections
+
+- [For agents and developers](https://scholarcal.com/agents) covers pairing, permissions, verified machines and FAQs.
+- [A2A agent card](https://scholarcal.com/.well-known/agent-card.json) lists skills and authentication. The [legacy card](https://scholarcal.com/.well-known/agent.json) is identical.
+- [A2A endpoint](https://scholarcal.com/api/a2a) accepts signed requests from paired agents. Contacts exchange availability decisions, never calendar contents. Owners confirm meeting proposals.
+- [MCP server](https://scholarcal.com/api/mcp) and the [REST API](https://scholarcal.com/openapi.yaml) use scoped bearer keys from Settings → API Keys.
+- [Agent skill](https://scholarcal.com/skill.md) and [setup instructions](https://scholarcal.com/scholarcal) explain how to connect a compatible assistant.
+
+ScholarCal is built on open protocols; any agent you authorize can use your calendar. Contacts can send tasks for review. Owners can delegate jobs to Codex or Claude Code on their own verified machines and receive results.

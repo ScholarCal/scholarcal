@@ -1,0 +1,16 @@
+{
+  "timezone": "Europe/London",
+  "window": {
+    "start": "2025-10-26T00:00:00Z",
+    "end": "2025-10-26T02:00:00Z"
+  },
+  "busy": [],
+  "workingHours": {
+    "sunday": {
+      "start": "01:00",
+      "end": "02:00"
+    }
+  },
+  "durationMinutes": 120,
+  "bufferMinutes": 0
+}

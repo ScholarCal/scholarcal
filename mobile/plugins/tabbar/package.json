@@ -1,0 +1,22 @@
+{
+  "name": "@scholarcal/capacitor-tabbar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A native UITabBar so the app gets Apple's Liquid Glass instead of a CSS approximation",
+  "main": "src/index.ts",
+  "module": "src/index.ts",
+  "types": "src/index.ts",
+  "files": [
+    "src/",
+    "ios/",
+    "Package.swift"
+  ],
+  "peerDependencies": {
+    "@capacitor/core": ">=8.0.0"
+  },
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  }
+}

@@ -1,0 +1,88 @@
+name: CI
+# PERF-015: runs once per pull-request push (or by hand), not again after merge,
+# and a newer push to the same pull request cancels the run it replaces.
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  # One job instead of three: GitHub bills each job rounded up to a whole
+  # minute and each job repeated checkout and npm ci.
+  ci:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.6-pg17
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: baseline_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+      legacy-postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: migration_test
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - id: deps
+        run: npm ci --no-audit --no-fund
+      # Each check group below still runs when an earlier group fails, so one
+      # run reports every failure, as the separate jobs did.
+      - name: Legacy migration (postgres 15)
+        run: |
+          psql -h localhost -p 5433 -U postgres -d migration_test -v ON_ERROR_STOP=1 -f supabase/tests/legacy_events_migration.sql
+          psql -h localhost -p 5433 -U postgres -d migration_test -v ON_ERROR_STOP=1 -f supabase/tests/calendar_cron_rename.sql
+      - id: baseline_sql
+        name: Schema baseline SQL
+        if: ${{ !cancelled() }}
+        run: psql -h localhost -p 5432 -U postgres -d baseline_test -v ON_ERROR_STOP=1 -f supabase/tests/schema_baseline.sql
+      - id: baseline_script
+        name: Schema baseline script
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' && steps.baseline_sql.outcome == 'success' }}
+        run: node scripts/test-schema-baseline.mjs
+        env:
+          CALENDAR_BASELINE_TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:5432/baseline_test
+      # Forward migration behaviour on the restored baseline. Must run after the
+      # baseline script, whose re-application requires an exact schema match.
+      - name: Forward migrations on the baseline
+        if: ${{ !cancelled() && steps.baseline_script.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          for f in \
+            supabase/tests/knowledge_index.sql \
+            supabase/tests/meeting_live_insights.sql \
+            supabase/tests/weekly_quotas.sql \
+            supabase/tests/weekly_transcription_caps.sql \
+            supabase/tests/youtube_claim_attempt_cap.sql \
+            supabase/tests/study_flashcard_nudges.sql \
+            supabase/tests/credits_shadow_meter.sql \
+            supabase/tests/hardware.sql \
+            supabase/tests/assistant_chat_sessions.sql \
+            supabase/tests/task_contracts.sql \
+            supabase/tests/contract_iphone.sql \
+            supabase/tests/blog_posts.sql
+          do
+            echo "::group::$f"
+            psql -h localhost -p 5432 -U postgres -d baseline_test -v ON_ERROR_STOP=1 -f "$f"
+            echo "::endgroup::"
+          done
+      - name: Unit tests
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: npx vitest run

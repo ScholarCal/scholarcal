@@ -1,0 +1,28 @@
+{
+  "name": "scholarcal-desktop",
+  "version": "0.1.0",
+  "description": "Install, update and restart the ScholarCal desktop app (status, update, dev-install, restart).",
+  "type": "module",
+  "bin": {
+    "scholarcal-desktop": "bin/scholarcal-desktop.mjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.17"
+  },
+  "homepage": "https://scholarcal.com/download",
+  "license": "UNLICENSED",
+  "keywords": [
+    "scholarcal",
+    "desktop",
+    "updater",
+    "cli"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,0 +1,31 @@
+A thank-you gift: two months of ScholarCal on us
+
+Hi {{RECIPIENT_NAME}},
+
+Thank you for signing up for ScholarCal. You joined while we were still getting started, and that means a lot to me.
+
+Two months of ScholarCal Pro, free.
+
+Accept your offer through secure Stripe checkout. Your first two months are free, then Pro renews automatically at $3.99 USD/month, plus applicable tax, unless you cancel. A payment method is required. Cancel anytime in Billing settings before your trial ends to avoid the first charge.
+
+ScholarCal has grown since you joined. Here are a few things you can try:
+
+- Bring your calendars together. Connect Google or Microsoft calendars and add a Canvas calendar feed to see your schedule and deadlines in one place.
+- Plan in plain language. Ask your assistant to find time for tasks, study sessions, and meetings.
+- Keep the useful details. Organize notes and turn recorded lectures or meetings into transcripts, summaries, and action items.
+
+Accept offer: {{ACCEPT_OFFER_URL}}
+You have one month to claim this early-supporter offer. Accept by {{OFFER_EXPIRY_DATE}}.
+
+The ScholarCal Chrome extension is coming soon. Watch for its release to create events, work on notes, and record without leaving your browser tab.
+
+Have an idea or something you’d like us to improve? Reply to this email. I’d love to hear from you.
+
+Thanks for being part of the future,
+Ethan
+Founder, ScholarCal
+
+You’re receiving this thank-you offer because you signed up for ScholarCal.
+ScholarCal · 330 Norwood Terrace, Boca Raton, FL 33431
+Unsubscribe from promotional emails: {{UNSUBSCRIBE_URL}}
+Privacy: https://scholarcal.com/privacy

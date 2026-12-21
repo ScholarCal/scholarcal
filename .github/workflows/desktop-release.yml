@@ -1,0 +1,392 @@
+name: Desktop release
+
+# DSK-007. Builds the ScholarCal desktop app (with the bundled tray companion)
+# for macOS (arm64 + x64, signed and notarized) and Windows (x64 + arm64 NSIS),
+# plus Linux (AppImage/deb), publishes everything with electron-builder's
+# latest*.yml manifests to the GitHub Release for the tag, then:
+#   - bumps electron/package.json and lib/desktop/release.json `latest` on main
+#     (the Vercel deploy of that commit makes /api/desktop/version and
+#     /api/desktop/feed offer the new version to installed apps),
+#   - updates the Homebrew tap (ethanrxla/homebrew-scholarcal, Casks/scholarcal.rb),
+#   - renders winget manifests as a workflow artifact.
+#
+# Trigger: push a tag like v1.2.0 (the tag decides the version), or run it
+# manually with an existing tag. Only native shell changes need a release; UI
+# and web changes reach every install on the next web deploy.
+#
+# Repository secrets (Settings -> Secrets and variables -> Actions):
+#   CSC_LINK                     base64 of the Developer ID Application .p12 (macOS signing)
+#   CSC_KEY_PASSWORD             password for that .p12
+#   APPLE_ID                     Apple ID email used for notarization
+#   APPLE_APP_SPECIFIC_PASSWORD  app-specific password for that Apple ID
+#   APPLE_TEAM_ID                Apple Developer Team ID
+#   HOMEBREW_TAP_TOKEN           fine-grained PAT with Contents: read/write on
+#                                ethanrxla/homebrew-scholarcal (tap step is skipped when unset)
+#   WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD  optional Windows Authenticode certificate
+#                                (unsigned installers work but show SmartScreen warnings)
+# Repository variables (DSK-016, docs/windows-store.md): SCHOLARCAL_STORE_IDENTITY_NAME,
+#   SCHOLARCAL_STORE_PUBLISHER, SCHOLARCAL_STORE_PUBLISHER_DISPLAY_NAME,
+#   SCHOLARCAL_STORE_APPLICATION_ID, SCHOLARCAL_STORE_DISPLAY_NAME. The windows-store
+#   job is skipped until all five are set.
+# GITHUB_TOKEN (automatic) creates the release, uploads assets and pushes the bump to main.
+# Vercel (not GitHub) needs DESKTOP_RELEASES_TOKEN: a read-only PAT (Contents: read on
+# ethanrxla/smartcalendar) so /api/desktop/feed can serve the private release assets.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build and publish, e.g. v1.2.0'
+        required: true
+      minimum:
+        description: 'Optional: raise the minimum supported desktop version (forces older apps to update)'
+        required: false
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+
+concurrency:
+  group: desktop-release-${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - name: Validate tag
+        id: v
+        env:
+          MINIMUM: ${{ inputs.minimum }}
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Tag $TAG is not vMAJOR.MINOR.PATCH[-pre]"; exit 1
+          fi
+          if [ -n "$MINIMUM" ] && ! printf '%s' "$MINIMUM" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::minimum must be MAJOR.MINOR.PATCH"; exit 1
+          fi
+          version="${TAG#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG exists; assets will be added to it."
+          else
+            # Draft until every platform has uploaded, so the feed never serves a partial release.
+            # --verify-tag fails when the tag does not exist.
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft --verify-tag \
+              --title "ScholarCal Desktop ${TAG#v}" \
+              --notes "Desktop shell release. UI and web changes are already live in every install; this release updates the native app (and its bundled companion)."
+          fi
+
+  mac:
+    needs: prepare
+    runs-on: macos-14
+    defaults:
+      run:
+        working-directory: electron
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Guard — require valid signing credentials
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          fail=0
+          for var in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!var}" ]; then
+              echo "::error::$var is not set — refusing to build an unsigned macOS app (auto-update needs a signed, notarized build)."
+              fail=1
+            fi
+          done
+          [ "$fail" -eq 0 ] || exit 1
+
+          # CSC_LINK must be the base64 of the Developer ID .p12, not a path to it.
+          # electron-builder silently treats a short value as a FILE PATH. Only
+          # lengths are printed; the secret itself is never echoed.
+          len=${#CSC_LINK}
+          echo "CSC_LINK length: $len characters"
+          if [ "$len" -lt 2000 ]; then
+            echo "::error::CSC_LINK is only $len chars. A base64-encoded .p12 is typically 3000-8000."
+            echo "::error::Regenerate with:  base64 -i Certificates.p12 | tr -d '\\n' | pbcopy"
+            exit 1
+          fi
+          if ! printf '%s' "$CSC_LINK" | base64 -d > /tmp/csc.p12 2>/dev/null; then
+            echo "::error::CSC_LINK is not valid base64 — it likely contains newlines or was partially copied."
+            exit 1
+          fi
+          magic=$(head -c 2 /tmp/csc.p12 | xxd -p)
+          if [ "$magic" != "3082" ]; then
+            echo "::error::CSC_LINK decoded to something that is not a PKCS#12 certificate (leading bytes: $magic, expected 3082)."
+            rm -f /tmp/csc.p12
+            exit 1
+          fi
+          if ! openssl pkcs12 -in /tmp/csc.p12 -passin env:CSC_KEY_PASSWORD -nokeys -clcerts 2>/dev/null \
+               | openssl x509 -noout -subject 2>/dev/null | sed 's/^/  cert: /'; then
+            echo "::error::CSC_KEY_PASSWORD does not open the .p12 in CSC_LINK."
+            rm -f /tmp/csc.p12
+            exit 1
+          fi
+          rm -f /tmp/csc.p12
+          echo "Signing credentials look well-formed."
+      - run: npm ci
+      - name: Set the app version from the tag
+        run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
+      - name: Build, sign, notarize and publish (arm64 + x64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        # electron-builder 24 never forwards teamId to @electron/notarize when it
+        # builds credentials from APPLE_ID; the override injects it.
+        # The zip targets are what electron-updater (Squirrel.Mac) installs from.
+        # The dmg's branded installer window comes from build.dmg in
+        # electron/package.json and electron/build/background*.png (DSK-008).
+        run: >-
+          npx electron-builder --mac dmg zip --arm64 --x64 --publish always
+          -c.mac.notarize.teamId="$APPLE_TEAM_ID"
+      - name: Verify signatures, notarization and the update manifest
+        run: |
+          for app in dist/mac-arm64/ScholarCal.app dist/mac/ScholarCal.app; do
+            echo "Verifying $app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            spctl --assess --type execute --verbose=4 "$app"
+            test -f "$app/Contents/Resources/companion/main.js"
+            test -f "$app/Contents/Resources/app-update.yml"
+          done
+          v="${TAG#v}"
+          for f in arm64.zip x64.zip arm64.dmg x64.dmg; do
+            grep -q "ScholarCal-$v-$f" dist/latest-mac.yml || { echo "::error::latest-mac.yml lacks ScholarCal-$v-$f"; exit 1; }
+          done
+
+  win:
+    needs: prepare
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: electron
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Set the app version from the tag
+        run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
+      - name: Build and publish (one NSIS installer for x64 + arm64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          if [ -n "$WIN_CSC_LINK" ]; then export CSC_LINK="$WIN_CSC_LINK" CSC_KEY_PASSWORD="$WIN_CSC_KEY_PASSWORD"; fi
+          npx electron-builder --win nsis --x64 --arm64 --publish always \
+            '-c.win.artifactName=${productName}-Setup-${version}.${ext}'
+          grep -q "ScholarCal-Setup-${TAG#v}.exe" dist/latest.yml
+
+  windows-store:
+    needs: prepare
+    # Skipped until the Partner Center identity variables exist, so a release
+    # never uploads placeholder-identity packages that look submittable.
+    if: >-
+      needs.prepare.outputs.prerelease == 'false' &&
+      vars.SCHOLARCAL_STORE_IDENTITY_NAME != '' &&
+      vars.SCHOLARCAL_STORE_PUBLISHER != '' &&
+      vars.SCHOLARCAL_STORE_PUBLISHER_DISPLAY_NAME != '' &&
+      vars.SCHOLARCAL_STORE_APPLICATION_ID != '' &&
+      vars.SCHOLARCAL_STORE_DISPLAY_NAME != ''
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    defaults:
+      run:
+        working-directory: electron
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
+      - name: Build unsigned Store package
+        env:
+          SCHOLARCAL_STORE_IDENTITY_NAME: ${{ vars.SCHOLARCAL_STORE_IDENTITY_NAME }}
+          SCHOLARCAL_STORE_PUBLISHER: ${{ vars.SCHOLARCAL_STORE_PUBLISHER }}
+          SCHOLARCAL_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.SCHOLARCAL_STORE_PUBLISHER_DISPLAY_NAME }}
+          SCHOLARCAL_STORE_APPLICATION_ID: ${{ vars.SCHOLARCAL_STORE_APPLICATION_ID }}
+          SCHOLARCAL_STORE_DISPLAY_NAME: ${{ vars.SCHOLARCAL_STORE_DISPLAY_NAME }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win appx --${{ matrix.arch }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scholarcal-store-${{ env.TAG }}-${{ matrix.arch }}
+          path: electron/dist/ScholarCal-Store-*-${{ matrix.arch }}.appx
+          if-no-files-found: error
+
+  linux:
+    needs: prepare
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: electron
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
+      - name: Build and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npx electron-builder --linux AppImage deb --x64 --arm64 --publish always
+
+  finalize:
+    needs: [prepare, mac, win, linux]
+    runs-on: ubuntu-latest
+    # No cross-tag concurrency group: GitHub keeps only ONE pending job per
+    # group, so a third overlapping tag would cancel the second one's finalize
+    # and strand it as a draft. Instead each write below is ordered on its own:
+    # the tap and main are only moved forward (version compare) and pushes retry
+    # on a race.
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check every platform uploaded
+        run: |
+          assets=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          for name in latest-mac.yml latest.yml \
+                      "ScholarCal-$VERSION-arm64.dmg" "ScholarCal-$VERSION-x64.dmg" \
+                      "ScholarCal-$VERSION-arm64.zip" "ScholarCal-$VERSION-x64.zip" \
+                      "ScholarCal-Setup-$VERSION.exe"; do
+            printf '%s\n' "$assets" | grep -qx "$name" || { echo "::error::release $TAG is missing $name"; exit 1; }
+          done
+      - name: Publish the release
+        run: |
+          if [ "$PRERELEASE" = true ]; then
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --prerelease
+          else
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --latest
+          fi
+      - name: Is this the newest stable release?
+        id: newest
+        run: |
+          # Re-running an older tag must not roll the tap or main back.
+          newest=$(node --input-type=module -e "
+            import { readFileSync } from 'node:fs'
+            import { compareVersions } from './packages/scholarcal-desktop-cli/lib/core.mjs'
+            const { latest } = JSON.parse(readFileSync('lib/desktop/release.json', 'utf8'))
+            console.log(process.env.PRERELEASE !== 'true' && compareVersions(process.env.VERSION, latest) >= 0)
+          ")
+          echo "newest=$newest" >> "$GITHUB_OUTPUT"
+          echo "newest stable release: $newest"
+      - name: Render the Homebrew cask and winget manifests
+        run: |
+          mkdir -p rel out
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D rel \
+            -p "ScholarCal-$VERSION-arm64.dmg" -p "ScholarCal-$VERSION-x64.dmg" -p "ScholarCal-Setup-$VERSION.exe"
+          node packaging/homebrew/generate-cask.mjs --version "$VERSION" \
+            --arm64-dmg "rel/ScholarCal-$VERSION-arm64.dmg" --x64-dmg "rel/ScholarCal-$VERSION-x64.dmg" > out/scholarcal.rb
+          node packaging/winget/generate-manifest.mjs --version "$VERSION" \
+            --exe "rel/ScholarCal-Setup-$VERSION.exe" --date "$(date -u +%F)" --out out/winget
+          cat out/scholarcal.rb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-manifests-${{ env.VERSION }}
+          path: out/
+      - name: Update the Homebrew tap
+        if: steps.newest.outputs.newest == 'true'
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN is not set; skipped the tap update. The cask is in the package-manifests artifact."
+            exit 0
+          fi
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            rm -rf tap
+            git clone --depth 1 "https://x-access-token:${TAP_TOKEN}@github.com/ethanrxla/homebrew-scholarcal.git" tap
+            mkdir -p tap/Casks
+            # Never move the tap backwards: an overlapping newer release may have landed first.
+            tap_version=$(sed -n 's/^ *version "\(.*\)"$/\1/p' tap/Casks/scholarcal.rb 2>/dev/null | head -1)
+            if [ -n "$tap_version" ] && [ "$(TAP_VERSION="$tap_version" node --input-type=module -e "import { compareVersions } from './packages/scholarcal-desktop-cli/lib/core.mjs'; console.log(compareVersions(process.env.VERSION, process.env.TAP_VERSION))")" = "-1" ]; then
+              echo "Tap is already at $tap_version (newer than $VERSION); not updating"; exit 0
+            fi
+            cp out/scholarcal.rb tap/Casks/scholarcal.rb
+            (
+              cd tap
+              git add Casks/scholarcal.rb
+              if git diff --cached --quiet; then echo "Cask already at $VERSION"; exit 0; fi
+              git commit -m "scholarcal $VERSION"
+              git push origin HEAD
+            ) && exit 0
+            sleep 10
+          done
+          echo "::error::could not push the cask to the tap"; exit 1
+      - name: Bump the desktop version on main
+        if: steps.newest.outputs.newest == 'true'
+        env:
+          MINIMUM: ${{ inputs.minimum }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch origin main && git reset --hard origin/main
+            current=$(node -p "require('./electron/package.json').version")
+            if [ "$(node --input-type=module -e "import { compareVersions } from './packages/scholarcal-desktop-cli/lib/core.mjs'; console.log(compareVersions(process.env.VERSION, '$current'))")" = "-1" ]; then
+              echo "main is already at $current (newer than $VERSION); not bumping"; exit 0
+            fi
+            (cd electron && npm version "$VERSION" --no-git-tag-version --allow-same-version --ignore-scripts)
+            node packaging/bump-desktop-release.mjs --version "$VERSION" ${MINIMUM:+--minimum "$MINIMUM"}
+            git add electron/package.json electron/package-lock.json lib/desktop/release.json
+            if git diff --cached --quiet; then echo "main already at $VERSION"; exit 0; fi
+            git commit -m "chore(release): desktop v$VERSION"
+            if git push origin HEAD:main; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::could not push the version bump to main"; exit 1

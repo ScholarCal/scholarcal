@@ -1,0 +1,40 @@
+{
+  "timezone": "Europe/London",
+  "window": {
+    "start": "2026-08-04T07:00:00Z",
+    "end": "2026-08-04T17:00:00Z"
+  },
+  "busy": [],
+  "workingHours": {
+    "monday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "tuesday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "wednesday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "thursday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "friday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "saturday": null,
+    "sunday": null
+  },
+  "durationMinutes": 30,
+  "bufferMinutes": 0,
+  "counterpartyBusy": [
+    {
+      "start": "2026-08-04T08:00:00Z",
+      "end": "2026-08-04T16:00:00Z"
+    }
+  ]
+}

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ScholarCal</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    <!-- Loading state -->
+    <div id="loading-state" class="state">
+      <div class="spinner"></div>
+    </div>
+
+    <!-- First-run privacy disclosure -->
+    <div id="consent-state" class="state hidden">
+      <div class="consent-heading">
+        <img src="../icons/brand-mark.png" alt="ScholarCal" class="logo">
+        <h1 class="brand">Before ScholarCal starts</h1>
+        <p class="consent-intro">Choose whether to enable the browser extension on this device.</p>
+      </div>
+      <div class="consent-card">
+        <p>ScholarCal handles:</p>
+        <ul>
+          <li>Your ScholarCal account, calendar, notes, and study data are exchanged with ScholarCal to show and update your workspace.</li>
+          <li>Supported Canvas calendar and assignment content is read on pages you visit. Assignment details are sent to ScholarCal only when you choose a ScholarCal quick action.</li>
+          <li>Microphone or shared-tab audio is captured and uploaded to ScholarCal only after you start the recorder.</li>
+        </ul>
+        <p class="consent-purpose">ScholarCal uses this data to create events, assist with studying, and process actions you initiate.</p>
+      </div>
+      <a class="consent-privacy-link" href="https://scholarcal.com/privacy#browser-extension" target="_blank" rel="noopener noreferrer">Read the browser extension privacy details</a>
+      <button id="consent-agree-btn" class="btn btn-primary" type="button">Agree &amp; continue</button>
+      <p id="consent-error" class="consent-error hidden" role="alert"></p>
+    </div>
+
+    <!-- Signed-out state -->
+    <div id="signedout-state" class="state hidden">
+      <div class="logo-area">
+        <img src="../icons/brand-mark.png" alt="ScholarCal" class="logo">
+        <h1 class="brand">ScholarCal</h1>
+        <p class="tagline">Your unified calendar, everywhere</p>
+      </div>
+      <button id="signin-btn" class="btn btn-primary">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+          <polyline points="10 17 15 12 10 7"/>
+          <line x1="15" y1="12" x2="3" y2="12"/>
+        </svg>
+        Sign in with ScholarCal
+      </button>
+      <p class="auth-disclosure">
+        Signing in lets this extension access your ScholarCal workspace and keep
+        you signed in on this device.
+        <a href="https://scholarcal.com/privacy#browser-extension" target="_blank" rel="noopener noreferrer">Privacy details</a>
+      </p>
+    </div>
+
+    <!-- Signed-in state -->
+    <div id="signedin-state" class="state hidden">
+      <div class="user-header">
+        <div class="avatar" id="user-avatar">?</div>
+        <div class="user-info">
+          <span class="user-name" id="user-name">Loading...</span>
+          <span class="user-email" id="user-email"></span>
+        </div>
+      </div>
+
+      <div class="event-summary" id="event-summary">
+        <div class="summary-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+            <line x1="16" y1="2" x2="16" y2="6"/>
+            <line x1="8" y1="2" x2="8" y2="6"/>
+            <line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
+        </div>
+        <span id="event-count">—</span>
+        <span class="summary-label">events today</span>
+      </div>
+
+      <div class="quick-note" id="quick-note">
+        <div class="quick-note-heading">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"/>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/>
+          </svg>
+          <span>New note</span>
+        </div>
+        <input type="text" class="quick-note-title" id="note-title" maxlength="300" placeholder="Note title">
+        <textarea class="quick-note-body" id="note-body" rows="4" placeholder="Jot something down — selected text from the page lands here."></textarea>
+        <button id="save-note-btn" class="btn btn-primary">Save to ScholarCal</button>
+        <p id="note-status" class="note-status hidden" role="status"></p>
+      </div>
+
+      <div class="actions">
+        <button id="open-sidepanel-btn" class="btn btn-primary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"/>
+            <line x1="15" y1="3" x2="15" y2="21"/>
+          </svg>
+          Open Side Panel
+        </button>
+        <button id="refresh-btn" class="btn btn-secondary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"/>
+            <polyline points="1 20 1 14 7 14"/>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+          </svg>
+          Refresh
+        </button>
+        <button id="signout-btn" class="btn btn-ghost">
+          Sign out
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../shared/note-document.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

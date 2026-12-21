@@ -1,0 +1,715 @@
+[
+  {
+    "name": "clean envelope",
+    "raw": "{\"assistant_message\":\"Booked it for 3 PM?\",\"intent\":{\"action\":\"ask_clarification\",\"question\":\"3 PM?\"}}",
+    "expect": {
+      "status": "clean",
+      "assistantMessage": "Booked it for 3 PM?",
+      "intent": {
+        "action": "ask_clarification",
+        "question": "3 PM?"
+      },
+      "repairs": [],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "ask_clarification",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "wrapped in a json code fence",
+    "raw": "```json\n{\"assistant_message\":\"Sure!\",\"intent\":{\"action\":\"greet\"}}\n```",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Sure!",
+      "intent": {
+        "action": "greet"
+      },
+      "repairs": [
+        "unwrapped_code_fence"
+      ],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "greet",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "prose before the object",
+    "raw": "Here you go:\n{\"assistant_message\":\"Tonight works.\",\"intent\":{\"action\":\"greet\"}}",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Tonight works.",
+      "intent": {
+        "action": "greet"
+      },
+      "repairs": [
+        "separated_prose"
+      ],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "greet",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "prose before an object with no message",
+    "raw": "Let me check that.\n{\"intent\":{\"action\":\"greet\"}}",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Let me check that.",
+      "intent": {
+        "action": "greet"
+      },
+      "repairs": [
+        "separated_prose"
+      ],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "greet",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "flat intent with no envelope (old format)",
+    "raw": "{\"action\":\"greet\"}",
+    "expect": {
+      "status": "clean",
+      "assistantMessage": "",
+      "intent": {
+        "action": "greet"
+      },
+      "repairs": [],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "greet",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "trailing commas",
+    "raw": "{\"assistant_message\":\"Done?\",\"intent\":{\"action\":\"greet\",},}",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Done?",
+      "intent": {
+        "action": "greet"
+      },
+      "repairs": [
+        "removed_trailing_commas"
+      ],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "greet",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "curly quotes around keys and values",
+    "raw": "{“assistant_message”:“Hey!”,“intent”:{“action”:“greet”}}",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Hey!",
+      "intent": {
+        "action": "greet"
+      },
+      "repairs": [
+        "straightened_quotes"
+      ],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "greet",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "intent sent as a JSON string",
+    "raw": "{\"assistant_message\":\"Hi\",\"intent\":\"{\\\"action\\\":\\\"greet\\\"}\"}",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Hi",
+      "intent": {
+        "action": "greet"
+      },
+      "repairs": [
+        "parsed_string_intent"
+      ],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "greet",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "message under another key",
+    "raw": "{\"message\":\"Which day?\",\"intent\":{\"action\":\"ask_clarification\",\"question\":\"Which day?\"}}",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Which day?",
+      "intent": {
+        "action": "ask_clarification",
+        "question": "Which day?"
+      },
+      "repairs": [
+        "renamed_message_key"
+      ],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "ask_clarification",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "cut off mid-intent: the message survives, the action does not",
+    "raw": "{\"assistant_message\":\"I can do 5 PM or 7 PM tonight.\",\"intent\":{\"action\":\"create\",\"title\":\"Dent",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "I can do 5 PM or 7 PM tonight.",
+      "intent": null,
+      "repairs": [
+        "dropped_truncated_intent"
+      ],
+      "intentCheck": {
+        "status": "none",
+        "action": null,
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "cut off inside an unterminated code fence",
+    "raw": "```json\n{\"assistant_message\":\"Sure, which day works?\",\"intent\":{\"action\":\"ask_clar",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Sure, which day works?",
+      "intent": null,
+      "repairs": [
+        "unwrapped_code_fence",
+        "dropped_truncated_intent"
+      ],
+      "intentCheck": {
+        "status": "none",
+        "action": null,
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "cut off mid-message: nothing usable",
+    "raw": "{\"assistant_message\":\"I can do 5 PM or",
+    "expect": {
+      "status": "unreadable",
+      "assistantMessage": "",
+      "intent": null,
+      "repairs": [],
+      "intentCheck": {
+        "status": "none",
+        "action": null,
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "plain text only",
+    "raw": "Sure, what time works for you?",
+    "expect": {
+      "status": "unreadable",
+      "assistantMessage": "Sure, what time works for you?",
+      "intent": null,
+      "repairs": [],
+      "intentCheck": {
+        "status": "none",
+        "action": null,
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "plain text then broken JSON never leaks the JSON",
+    "raw": "One sec. {\"assistant_message\": oops",
+    "expect": {
+      "status": "unreadable",
+      "assistantMessage": "One sec.",
+      "intent": null,
+      "repairs": [],
+      "intentCheck": {
+        "status": "none",
+        "action": null,
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "empty reply",
+    "raw": "   ",
+    "expect": {
+      "status": "unreadable",
+      "assistantMessage": "",
+      "intent": null,
+      "repairs": [],
+      "intentCheck": {
+        "status": "none",
+        "action": null,
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "a JSON array is not an envelope",
+    "raw": "[1,2,3]",
+    "expect": {
+      "status": "unreadable",
+      "assistantMessage": "",
+      "intent": null,
+      "repairs": [],
+      "intentCheck": {
+        "status": "none",
+        "action": null,
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "message that is not text",
+    "raw": "{\"assistant_message\":{\"text\":\"hi\"},\"intent\":{\"action\":\"greet\"}}",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "",
+      "intent": {
+        "action": "greet"
+      },
+      "repairs": [
+        "dropped_non_text_message"
+      ],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "greet",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "braces inside a string do not confuse the scan",
+    "raw": "Note: {\"assistant_message\":\"Use {curly} braces\",\"intent\":{\"action\":\"greet\"}} thanks",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Use {curly} braces",
+      "intent": {
+        "action": "greet"
+      },
+      "repairs": [
+        "separated_prose"
+      ],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "greet",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "a list of intents is not acted on, not even the first",
+    "raw": "[{\"action\":\"create\",\"title\":\"Lunch\",\"start\":\"2026-11-24T12:00:00\"},{\"action\":\"create\",\"title\":\"Dentist\",\"start\":\"2026-11-24T15:00:00\"}]",
+    "expect": {
+      "status": "unreadable",
+      "assistantMessage": "",
+      "intent": null,
+      "repairs": [],
+      "intentCheck": {
+        "status": "none",
+        "action": null,
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "a list cut off after its first complete intent",
+    "raw": "[{\"action\":\"create\",\"title\":\"Lunch\",\"start\":\"2026-11-24T12:00:00\"},{\"action\":\"cre",
+    "expect": {
+      "status": "unreadable",
+      "assistantMessage": "",
+      "intent": null,
+      "repairs": [],
+      "intentCheck": {
+        "status": "none",
+        "action": null,
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "prose then a list of intents",
+    "raw": "Here are both:\n[{\"action\":\"create\",\"title\":\"Lunch\"},{\"action\":\"create\",\"title\":\"Dentist\"}]",
+    "expect": {
+      "status": "unreadable",
+      "assistantMessage": "Here are both:",
+      "intent": null,
+      "repairs": [],
+      "intentCheck": {
+        "status": "none",
+        "action": null,
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "a brace inside a curly-quoted string",
+    "raw": "{“assistant_message”:“Should I keep the title {Plan B?”,“intent”:{“action”:“greet”}}",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Should I keep the title {Plan B?",
+      "intent": {
+        "action": "greet"
+      },
+      "repairs": [
+        "straightened_quotes"
+      ],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "greet",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "curly quotes inside a normal string are the owner's text",
+    "raw": "{\"assistant_message\":\"Keep the title “Plan B”?\",\"intent\":{\"action\":\"greet\",}}",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Keep the title “Plan B”?",
+      "intent": {
+        "action": "greet"
+      },
+      "repairs": [
+        "removed_trailing_commas"
+      ],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "greet",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "form: a correct create passes untouched",
+    "raw": "{\"assistant_message\":\"Dentist tomorrow at 3 PM?\",\"intent\":{\"action\":\"create\",\"event\":{\"title\":\"Dentist\",\"date\":\"2026-11-24\",\"start_time\":\"15:00\",\"end_time\":\"16:00\"}}}",
+    "expect": {
+      "status": "clean",
+      "assistantMessage": "Dentist tomorrow at 3 PM?",
+      "intent": {
+        "action": "create",
+        "event": {
+          "title": "Dentist",
+          "date": "2026-11-24",
+          "start_time": "15:00",
+          "end_time": "16:00"
+        }
+      },
+      "repairs": [],
+      "intentCheck": {
+        "status": "valid",
+        "action": "create",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "form: times written the way people say them become HH:MM",
+    "raw": "{\"assistant_message\":\"Dentist tomorrow at 3 PM?\",\"intent\":{\"action\":\"Create\",\"event\":{\"title\":\"Dentist\",\"date\":\"2026-11-5\",\"start_time\":\"3:00 PM\",\"end_time\":\"4pm\",\"location\":null,\"participants\":null,\"all_day\":\"false\"}}}",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Dentist tomorrow at 3 PM?",
+      "intent": {
+        "action": "create",
+        "event": {
+          "title": "Dentist",
+          "date": "2026-11-05",
+          "start_time": "15:00",
+          "end_time": "16:00",
+          "location": null,
+          "all_day": false
+        }
+      },
+      "repairs": [
+        "fixed_intent_fields"
+      ],
+      "intentCheck": {
+        "status": "repaired",
+        "action": "create",
+        "fieldRepairs": [
+          {
+            "field": "action",
+            "repair": "matched_option"
+          },
+          {
+            "field": "event.date",
+            "repair": "calendar_date_format"
+          },
+          {
+            "field": "event.start_time",
+            "repair": "clock_time_format"
+          },
+          {
+            "field": "event.end_time",
+            "repair": "clock_time_format"
+          },
+          {
+            "field": "event.participants",
+            "repair": "cleared_empty_value"
+          },
+          {
+            "field": "event.all_day",
+            "repair": "boolean_from_text"
+          }
+        ],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "form: a create with no day names the missing field",
+    "raw": "{\"assistant_message\":\"Booked your dentist visit!\",\"intent\":{\"action\":\"create\",\"event\":{\"title\":\"Dentist\",\"date\":null,\"start_time\":\"15:00\",\"end_time\":\"16:00\"}}}",
+    "expect": {
+      "status": "clean",
+      "assistantMessage": "Booked your dentist visit!",
+      "intent": {
+        "action": "create",
+        "event": {
+          "title": "Dentist",
+          "date": null,
+          "start_time": "15:00",
+          "end_time": "16:00"
+        }
+      },
+      "repairs": [],
+      "intentCheck": {
+        "status": "invalid",
+        "action": "create",
+        "fieldRepairs": [],
+        "problems": [
+          {
+            "field": "event.date",
+            "problem": "missing"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "form: a date that could be two days is reported, not guessed",
+    "raw": "{\"assistant_message\":\"Dentist on the 12th?\",\"intent\":{\"action\":\"create\",\"event\":{\"title\":\"Dentist\",\"date\":\"11/12/2026\",\"start_time\":\"15:00\",\"end_time\":\"16:00\"}}}",
+    "expect": {
+      "status": "clean",
+      "assistantMessage": "Dentist on the 12th?",
+      "intent": {
+        "action": "create",
+        "event": {
+          "title": "Dentist",
+          "date": "11/12/2026",
+          "start_time": "15:00",
+          "end_time": "16:00"
+        }
+      },
+      "repairs": [],
+      "intentCheck": {
+        "status": "invalid",
+        "action": "create",
+        "fieldRepairs": [],
+        "problems": [
+          {
+            "field": "event.date",
+            "problem": "wrong_format"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "form: a cancel that names the event by title instead of id",
+    "raw": "{\"assistant_message\":\"Cancelling your dentist visit.\",\"intent\":{\"action\":\"cancel\",\"event\":{\"id\":\"dentist\",\"title\":\"Dentist\"}}}",
+    "expect": {
+      "status": "clean",
+      "assistantMessage": "Cancelling your dentist visit.",
+      "intent": {
+        "action": "cancel",
+        "event": {
+          "id": "dentist",
+          "title": "Dentist"
+        }
+      },
+      "repairs": [],
+      "intentCheck": {
+        "status": "invalid",
+        "action": "cancel",
+        "fieldRepairs": [],
+        "problems": [
+          {
+            "field": "event.id",
+            "problem": "wrong_format"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "form: an update with one time to tidy",
+    "raw": "{\"assistant_message\":\"Moving it to 9.\",\"intent\":{\"action\":\"update\",\"event\":{\"id\":\"0b9f3c1e-6f0a-4c56-9d0c-2f1f6f1f2a11\",\"start_time\":\"9:00\",\"end_time\":\"10:00\"}}}",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Moving it to 9.",
+      "intent": {
+        "action": "update",
+        "event": {
+          "id": "0b9f3c1e-6f0a-4c56-9d0c-2f1f6f1f2a11",
+          "start_time": "09:00",
+          "end_time": "10:00"
+        }
+      },
+      "repairs": [
+        "fixed_intent_fields"
+      ],
+      "intentCheck": {
+        "status": "repaired",
+        "action": "update",
+        "fieldRepairs": [
+          {
+            "field": "event.start_time",
+            "repair": "clock_time_format"
+          }
+        ],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "form: an action the assistant does not have",
+    "raw": "{\"assistant_message\":\"Done!\",\"intent\":{\"action\":\"delete_all_events\"}}",
+    "expect": {
+      "status": "clean",
+      "assistantMessage": "Done!",
+      "intent": {
+        "action": "delete_all_events"
+      },
+      "repairs": [],
+      "intentCheck": {
+        "status": "invalid",
+        "action": null,
+        "fieldRepairs": [],
+        "problems": [
+          {
+            "field": "action",
+            "problem": "not_an_option"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "form: a message with no intent at all",
+    "raw": "{\"assistant_message\": \"Sure thing!\"}",
+    "expect": {
+      "status": "clean",
+      "assistantMessage": "Sure thing!",
+      "intent": {
+        "assistant_message": "Sure thing!"
+      },
+      "repairs": [],
+      "intentCheck": {
+        "status": "invalid",
+        "action": null,
+        "fieldRepairs": [],
+        "problems": [
+          {
+            "field": "action",
+            "problem": "missing"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "straight quotes for the message, curly quotes for the intent",
+    "raw": "{\"assistant_message\":\"Which day works for “the dentist”?\",“intent”:{“action”:“ask_clarification”,“missing_fields”:[“date”]}}",
+    "expect": {
+      "status": "repaired",
+      "assistantMessage": "Which day works for “the dentist”?",
+      "intent": {
+        "action": "ask_clarification",
+        "missing_fields": [
+          "date"
+        ]
+      },
+      "repairs": [
+        "straightened_quotes"
+      ],
+      "intentCheck": {
+        "status": "unchecked",
+        "action": "ask_clarification",
+        "fieldRepairs": [],
+        "problems": []
+      }
+    }
+  },
+  {
+    "name": "form: an end time that carries its own day is reported, not cut down to a clock time",
+    "raw": "{\"assistant_message\":\"Blocking Tuesday 10 PM through Wednesday 11 PM.\",\"intent\":{\"action\":\"create\",\"event\":{\"title\":\"Offsite\",\"date\":\"2026-11-24\",\"start_time\":\"22:00\",\"end_time\":\"2026-11-25T23:00:00\"}}}",
+    "expect": {
+      "status": "clean",
+      "assistantMessage": "Blocking Tuesday 10 PM through Wednesday 11 PM.",
+      "intent": {
+        "action": "create",
+        "event": {
+          "title": "Offsite",
+          "date": "2026-11-24",
+          "start_time": "22:00",
+          "end_time": "2026-11-25T23:00:00"
+        }
+      },
+      "repairs": [],
+      "intentCheck": {
+        "status": "invalid",
+        "action": "create",
+        "fieldRepairs": [],
+        "problems": [
+          {
+            "field": "event.end_time",
+            "problem": "wrong_format"
+          }
+        ]
+      }
+    }
+  }
+]

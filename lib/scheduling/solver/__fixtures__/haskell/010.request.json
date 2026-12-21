@@ -1,0 +1,40 @@
+{
+  "timezone": "Asia/Kolkata",
+  "window": {
+    "start": "2026-05-12T03:00:00Z",
+    "end": "2026-05-12T12:00:00Z"
+  },
+  "busy": [
+    {
+      "start": "2026-05-12T05:00:00Z",
+      "end": "2026-05-12T06:00:00Z"
+    }
+  ],
+  "workingHours": {
+    "monday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "tuesday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "wednesday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "thursday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "friday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "saturday": null,
+    "sunday": null
+  },
+  "durationMinutes": 30,
+  "bufferMinutes": 15,
+  "preferredTimeOfDay": "morning"
+}

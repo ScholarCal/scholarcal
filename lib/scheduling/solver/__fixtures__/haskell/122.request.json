@@ -1,0 +1,57 @@
+{
+  "timezone": "America/New_York",
+  "window": {
+    "start": "2026-08-10T12:00:00Z",
+    "end": "2026-08-14T22:00:00Z"
+  },
+  "busy": [
+    {
+      "start": "2026-08-10T13:00:00Z",
+      "end": "2026-08-10T21:00:00Z"
+    },
+    {
+      "start": "2026-08-11T13:00:00Z",
+      "end": "2026-08-11T21:00:00Z"
+    },
+    {
+      "start": "2026-08-12T13:00:00Z",
+      "end": "2026-08-12T21:00:00Z"
+    }
+  ],
+  "workingHours": {
+    "monday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "tuesday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "wednesday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "thursday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "friday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "saturday": null,
+    "sunday": null
+  },
+  "durationMinutes": 30,
+  "bufferMinutes": 0,
+  "counterpartyBusy": [
+    {
+      "start": "2026-08-13T13:00:00Z",
+      "end": "2026-08-13T21:00:00Z"
+    },
+    {
+      "start": "2026-08-14T13:00:00Z",
+      "end": "2026-08-14T21:00:00Z"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "timezone": "UTC",
+  "window": {
+    "start": "2026-06-05T09:00:00Z",
+    "end": "2026-06-05T10:00:00Z"
+  },
+  "busy": [
+    {
+      "start": "2026-06-05T09:15:00Z",
+      "end": "2026-06-05T09:30:00Z"
+    }
+  ],
+  "workingHours": {
+    "monday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "tuesday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "wednesday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "thursday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "friday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "saturday": null,
+    "sunday": null
+  },
+  "durationMinutes": 15,
+  "bufferMinutes": 1,
+  "stepMinutes": 1,
+  "maxResults": 10
+}

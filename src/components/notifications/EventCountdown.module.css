@@ -1,0 +1,27 @@
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .4rem;
+  min-width: 0;
+  width: 100%;
+  padding: .9rem 1rem;
+  box-sizing: border-box;
+  border: 1px solid #394466;
+  border-radius: 1rem;
+  background: radial-gradient(ellipse at top right, #262144, transparent 70%), #0d1324;
+  color: #f7f8fc;
+  text-align: start;
+}
+.kicker, .details, .clock { display: flex; align-items: baseline; gap: .45rem; }
+.kicker, .clock { flex-wrap: wrap; }
+.kicker { color: #c9d5ef; font-size: .8rem; font-weight: 600; }
+.card .title { color: #f7f8fc; font-size: 1.12rem; line-height: 1.25; overflow-wrap: anywhere; }
+.details { justify-content: space-between; flex-wrap: wrap; }
+.schedule, .clock { font-size: .8rem; color: #c9d5ef; }
+.clock b { color: #f7f8fc; font-size: 1.3rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.track { display: block; overflow: hidden; height: 3px; border-radius: 2px; background: #31394e; margin-top: .35rem; }
+.track > span { display: block; height: 100%; background: linear-gradient(90deg, #4f8cff, #8b5cf6); }
+@media (prefers-reduced-motion: no-preference) {
+  .track > span { transition: width .4s linear; }
+}
+.message { display: grid; gap: .25rem; }

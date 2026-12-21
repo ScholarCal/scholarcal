@@ -1,0 +1,21 @@
+{
+  "$id": "contracts/automation/email.reply.json",
+  "type": "object",
+  "required": ["contract", "payload", "risk", "confirm", "idempotency_key"],
+  "properties": {
+    "contract": { "const": "email.reply" },
+    "risk": { "const": "HIGH" },
+    "confirm": { "type": "boolean" },
+    "idempotency_key": { "type": "string", "minLength": 8 },
+    "payload": {
+      "type": "object",
+      "required": ["message_id"],
+      "properties": {
+        "message_id": { "type": "string", "format": "uuid" },
+        "provider": { "enum": ["google", "microsoft"] },
+        "instructions": { "type": "string" },
+        "send": { "type": "boolean" }
+      }
+    }
+  }
+}

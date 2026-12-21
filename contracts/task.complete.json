@@ -1,0 +1,19 @@
+{
+  "$id": "contracts/task.complete.json",
+  "type": "object",
+  "required": ["type", "payload", "risk", "confirm", "idempotency_key"],
+  "properties": {
+    "type": { "const": "task.complete" },
+    "risk": { "const": "LOW" },
+    "confirm": { "type": "boolean" },
+    "idempotency_key": { "type": "string", "minLength": 8 },
+    "payload": {
+      "type": "object",
+      "required": ["task_id"],
+      "properties": {
+        "task_id": { "type": "string", "format": "uuid" },
+        "completed_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    }
+  }
+}

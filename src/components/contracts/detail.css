@@ -1,0 +1,47 @@
+.contract-detail {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  font-size: 0.94rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.contract-detail p,
+.contract-detail label,
+.contract-detail h3 {
+  display: block;
+  margin: 0 0 0.75rem;
+  white-space: pre-wrap;
+}
+.contract-detail h3 {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.contract-detail a {
+  text-decoration: underline;
+}
+.contract-detail button,
+.contract-detail :is(input:not([type='checkbox']), textarea, select) {
+  border: 1px solid #8888;
+  border-radius: 0.6rem;
+  padding: 0.6rem;
+  background: transparent;
+  color: inherit;
+}
+.contract-detail :is(input:not([type='checkbox']), textarea, select) {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+.contract-detail button {
+  margin: 0.25rem;
+  cursor: pointer;
+}
+.contract-detail button.primary {
+  background: #285cba;
+  color: white;
+}
+.contract-detail :disabled {
+  opacity: 0.65;
+  cursor: default;
+}

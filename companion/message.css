@@ -1,0 +1,32 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #0b1020; color: #e8ecf8; font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+main { padding: 16px; }
+h1 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
+h2 { margin: 18px 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #8f9ab8; }
+.hint { margin: 0 0 12px; color: #aab3cf; }
+.row { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 8px; margin-bottom: 8px; }
+label { color: #aab3cf; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+select, textarea, input[type=text], input[type=password] { width: 100%; padding: 7px 9px; border: 1px solid #2a3350; border-radius: 8px; background: #121a31; color: inherit; font: inherit; }
+textarea { resize: vertical; min-height: 84px; }
+select:focus-visible, textarea:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid #7fd6b5; outline-offset: 1px; }
+.actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.status { flex: 1; color: #f0b27a; }
+button { padding: 7px 14px; border: 0; border-radius: 8px; background: #7fd6b5; color: #08231a; font: inherit; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button.secondary { background: #1b2542; color: #e8ecf8; font-weight: 500; }
+button.link { padding: 0; background: none; color: #7fd6b5; font-weight: 500; text-decoration: underline; }
+.thread { margin: 0 0 8px; color: #aab3cf; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+li { padding: 10px 12px; border: 1px solid #222b47; border-radius: 10px; background: #10172c; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; color: #8f9ab8; font-size: 12px; }
+.meta strong { color: #e8ecf8; font-weight: 600; }
+.badge { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: #1b2542; color: #c9d2ee; font-size: 11px; }
+.badge.answered { background: #15382c; color: #8fe3c3; }
+.badge.failed, .badge.expired { background: #3d2020; color: #f2a9a9; }
+.text { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply { margin: 8px 0 0; padding: 8px 10px; border-left: 2px solid #7fd6b5; background: #0c1326; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply.failed { border-left-color: #f2a9a9; }
+.item-actions { margin-top: 6px; }
+.empty { color: #8f9ab8; }

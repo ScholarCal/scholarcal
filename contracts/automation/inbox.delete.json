@@ -1,0 +1,20 @@
+{
+  "$id": "contracts/automation/inbox.delete.json",
+  "type": "object",
+  "required": ["contract", "payload", "risk", "confirm", "idempotency_key"],
+  "properties": {
+    "contract": { "const": "inbox.delete" },
+    "risk": { "const": "IRREVERSIBLE" },
+    "confirm": { "type": "boolean" },
+    "idempotency_key": { "type": "string", "minLength": 8 },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "message_ids": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+        "category": { "type": "string" },
+        "max_items": { "type": "integer", "minimum": 1, "maximum": 200 },
+        "hard_delete": { "type": "boolean" }
+      }
+    }
+  }
+}

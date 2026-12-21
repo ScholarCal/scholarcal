@@ -1,0 +1,21 @@
+{
+  "$id": "contracts/task.create.json",
+  "type": "object",
+  "required": ["type", "payload", "risk", "confirm", "idempotency_key"],
+  "properties": {
+    "type": { "const": "task.create" },
+    "risk": { "const": "LOW" },
+    "confirm": { "type": "boolean" },
+    "idempotency_key": { "type": "string", "minLength": 8 },
+    "payload": {
+      "type": "object",
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "notes": { "type": ["string", "null"], "maxLength": 4000 },
+        "due_at": { "type": ["string", "null"], "format": "date-time" },
+        "priority": { "enum": ["low", "medium", "high"] }
+      }
+    }
+  }
+}

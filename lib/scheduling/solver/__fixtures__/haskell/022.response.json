@@ -1,0 +1,1 @@
+{"slots":[{"end":"2026-05-18T12:30:00Z","localEnd":"2026-05-18T12:30:00+00:00","localStart":"2026-05-18T11:30:00+00:00","reason":"partially overlaps preferred morning (08:00-12:00) (+20); starts on half-hour :30 (+10); earliness (+30); 0m gap slack (+0)","score":60,"start":"2026-05-18T11:30:00Z"}],"status":"ok","timezone":"UTC","totalCandidatesConsidered":1}

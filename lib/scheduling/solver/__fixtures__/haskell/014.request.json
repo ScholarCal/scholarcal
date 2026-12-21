@@ -1,0 +1,41 @@
+{
+  "timezone": "America/New_York",
+  "window": {
+    "start": "2026-05-13T13:00:00Z",
+    "end": "2026-05-13T21:00:00Z"
+  },
+  "busy": [
+    {
+      "start": "2026-05-13T15:00:00Z",
+      "end": "2026-05-13T16:30:00Z"
+    }
+  ],
+  "workingHours": {
+    "monday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "tuesday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "wednesday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "thursday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "friday": {
+      "start": "09:00",
+      "end": "17:00"
+    },
+    "saturday": null,
+    "sunday": null
+  },
+  "durationMinutes": 30,
+  "bufferMinutes": 5,
+  "stepMinutes": 30,
+  "maxResults": 8
+}
