@@ -116,6 +116,7 @@ companion/
 extension/      Chrome extension
 mcp-server/     MCP server package (@scholarcal/mcp, MIT)
 skills/         Agent skills
+examples/       Small apps built on the public API, such as a Python terminal client
 docs/           Specs (docs/spec), API spec, runbooks
 ```
 
