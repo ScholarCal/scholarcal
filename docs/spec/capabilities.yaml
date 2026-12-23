@@ -3228,6 +3228,7 @@ capabilities:
       - "2026-11-22: jobs as readable chats: companion/messages.test.ts (TC-DEV-038-01..05); companion suite 31 files / 189 tests passing locally; claude -p --session-id run for real in the build container."
       - "2026-11-22: admin steps: companion/admin-steps.test.ts (TC-DEV-040-01..11) and lib/approvals/approvals.test.ts (TC-DEV-040-API-01) passing locally; real sudo (-A -k with the password helper, piped input, a no-password command) checked by hand on Linux with a throwaway account."
       - "2026-12-22: Windows search path named Path: companion/message-model.test.ts (TC-DEV-031-09..11), 21 tests passing; the real AgentRunner started codex-cli 0.177.3 (--version) on Windows with Path and with PATH; not yet checked in an installed desktop build (commit 4616b2ca)."
+      - "2026-12-23 (0586a4a) ACC-DEV-031-WIN passed in companion/message-model.test.ts (TC-DEV-031-12..13). All 13 new cases failed on the original launcher. All 34 tests passed with the fix. With only System32 on the Windows login PATH, AgentRunner ran codex-cli 0.177.3 --version through Node.js in Program Files without a shell. Installed desktop verification remains pending."
   - id: "support.agent_tickets"
     area: "support"
     status: "partial"
