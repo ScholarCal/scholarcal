@@ -13,6 +13,7 @@
  * meeting's note on the rule-based cards and never fails the summary.
  */
 import { after } from 'next/server'
+import { isAiAllowed } from '@/lib/privacy/aiConsent'
 import { DEFAULT_CHAT_MODEL } from '@/lib/llm'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { callOpenAI } from '@/lib/meetings/openai'
@@ -144,6 +145,7 @@ export function scheduleMeetingStudyCards(
   if (!job.transcript.trim() || !job.meetingId || !job.userId) return
   const run = async () => {
     try {
+      if (!(await isAiAllowed(job.userId))) return
       const db = (deps.createDb ?? createAdminClient)()
       await new MeetingStudyCardWriter(db, deps.model).write(job)
     } catch (error) {
@@ -183,6 +185,7 @@ export function backfillMeetingStudyCards(
   if (!userId || ids.length === 0) return
   for (const id of ids) backfillsInFlight.add(id)
   const run = async () => {
+    if (!(await isAiAllowed(userId))) { for (const id of ids) backfillsInFlight.delete(id); return }
     let db: any
     try { db = (deps.createDb ?? createAdminClient)() } catch { for (const id of ids) backfillsInFlight.delete(id); return }
     for (const meetingId of ids) {

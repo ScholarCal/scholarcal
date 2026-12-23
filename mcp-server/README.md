@@ -6,8 +6,8 @@ calendars, undo assistant workflows and, on Pro, search the owner's meetings
 and notes. Every tool calls ScholarCal's public REST API
 ([OpenAPI](https://scholarcal.com/openapi.yaml)) with a scoped API key.
 
-> Status: this package is prepared for npm but **not published yet**. Until it
-> is, connect through the hosted endpoint below (nothing to install).
+> Status: published on npm as `@scholarcal/mcp`. The hosted endpoint below needs
+> no install and gets new tools first.
 
 ## Connecting an agent
 
@@ -69,7 +69,11 @@ The registry also includes the planning, calendar, workflow and email tools
 - `search_knowledge` calls `GET /api/public/v1/search` (meetings, notes, events, email). Pro plan only.
 - `find_related` calls `GET /api/public/v1/related`. Pro plan only.
 - `ask_knowledge` calls `POST /api/public/v1/ask` (a cited, conversational answer about the owner's meetings). Pro plan only.
+- `request_meeting_with_contact` calls `POST /api/public/v1/meeting-requests` (meeting with another ScholarCal user; their agent gets the request).
 - `propose_meeting` calls `POST /api/public/v1/agents/negotiate`.
+- `assign_event` calls `POST /api/public/v1/events/{eventId}/assignments` (assign an organization member; in-app and push notice, never email).
+- `list_assignments` calls `GET /api/public/v1/events/{eventId}/assignments`, or `GET /api/public/v1/assignments` for the owner's own.
+- `set_event_work_status` calls `POST /api/public/v1/events/{eventId}/work` (`done` with links readies waiting reviewers).
 
 For Claude Code and Codex messages, use `runtime_models` from `list_devices`
 when it is present. If the runtime refuses an explicit model, the job fails
@@ -80,7 +84,7 @@ names the model that answered and explains the first refusal.
 Both transports expose the same tools:
 
 - Read upcoming tasks and free time with `get_planning_context` and `list_availability`.
-- Schedule with `create_event`, `schedule_with_assistant`, and `propose_meeting`.
+- Schedule with `create_event`, `schedule_with_assistant`, and `propose_meeting`; ask a contact for a meeting with `request_meeting_with_contact`.
 - Inspect and reverse workflows with `get_workflow` and `undo_workflow`.
 - Manage scheduled email with `schedule_email` and `cancel_scheduled_email`.
 - Search meetings, notes, events and email with `search_knowledge` (`GET /api/public/v1/search`)
@@ -102,7 +106,7 @@ An explicit `SCHOLARCAL_API_KEY` takes precedence over the file. In that mode
 when neither URL is set is `https://scholarcal.com`. Set
 `SCHOLARCAL_API_BASE_URL=http://localhost:3001` to develop against a local app.
 
-After the package is published, an MCP client config looks like:
+An MCP client config looks like:
 
 ```json
 {

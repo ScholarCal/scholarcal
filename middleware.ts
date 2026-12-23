@@ -33,6 +33,7 @@ export async function middleware(request: NextRequest) {
   if (
     pathname.startsWith('/_next') ||
     pathname.startsWith('/images') ||
+    pathname.startsWith('/audio/learn/') || // voice summaries on public /learn pages
     pathname.startsWith('/icons/') ||
     pathname.startsWith('/vendor') ||
     pathname.startsWith('/videos') ||
@@ -67,7 +68,7 @@ export async function middleware(request: NextRequest) {
     '/terms', '/privacy', '/sms', '/download', '/downloads', '/scholarcal',
     '/world', '/enterprise', '/agents',
     // The Help Center is static how-to copy with no account data (SEO-004).
-    '/help',
+    '/help', '/learn',
     // The blog and its RSS feed (/blog/rss.xml) are public marketing copy (BLG-002).
     '/blog',
     '/robots.txt', '/sitemap.xml', '/llms.txt',
@@ -75,7 +76,7 @@ export async function middleware(request: NextRequest) {
     '/r',
     // Calendar invitation cards must be visible to link-preview crawlers and
     // to invitees before they have a ScholarCal account.
-    '/join',
+    '/join', '/join/org',
     // Booking links are opened and booked by guests with no account (BKL-001).
     '/book',
     '/skill.md', '/skills.md', '/openapi.yaml',
@@ -87,7 +88,7 @@ export async function middleware(request: NextRequest) {
   )
   // The slug in /book/<slug> is a bearer link, like /i/<token>: keep it out of
   // caches, Referer headers and search indexes.
-  if (pathname.startsWith('/shared-event/') || pathname === '/i' || pathname.startsWith('/i/') || pathname.startsWith('/book/')) {
+  if (pathname === '/join/org' || pathname.startsWith('/shared-event/') || pathname === '/i' || pathname.startsWith('/i/') || pathname.startsWith('/book/')) {
     const response = NextResponse.next({ request })
     response.headers.set('Cache-Control', 'private, no-store')
     response.headers.set('Referrer-Policy', 'no-referrer')

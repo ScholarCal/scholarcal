@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { ClashCard } from '../chat/ClashCard'
 import { ReminderContent } from './EventCountdown'
+import { AssignedToMe } from './AssignedToMe'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { BellOff, Bell, ArrowLeftRight, AlertTriangle, Clock, Mail, Check, CalendarPlus, Users } from 'lucide-react'
@@ -318,6 +319,7 @@ export function NotificationBell() {
       </PopoverTrigger>
       <PopoverContent className="w-96 max-w-[calc(100vw-1rem)] max-h-[min(75dvh,640px)] overflow-y-auto overscroll-contain p-3" align="end">
         <div className="flex items-center justify-between gap-2 mb-2"><p className="text-sm font-medium">Notifications</p><Button variant="ghost" size="sm" onClick={toggleMute}>{muted ? 'Unmute' : 'Mute for 1 hour'}</Button></div>
+        <AssignedToMe />
         <p className="mb-3 text-xs text-muted-foreground">{muted ? 'Banners and sounds are muted on this browser. Invitations and phone push stay available.' : 'Mute controls banners and sounds on this browser.'}</p>
         {loadError && <p role="alert" className="mb-3 text-xs text-red-600">{loadError} <button type="button" onClick={loadCounts}>Retry</button></p>}
         {supported && !subscribed && (

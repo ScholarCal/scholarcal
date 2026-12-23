@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { BookOpen, Bot, Code, Package, Plug } from 'lucide-react'
+import { InstallCommands } from '@/components/marketing/InstallCommands'
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 
 export const metadata: Metadata = {
@@ -11,6 +12,12 @@ export const metadata: Metadata = {
 }
 
 const CATEGORIES = [
+  {
+    icon: BookOpen,
+    title: 'Learn with ScholarCal',
+    description: 'Read about Web3, plan your studies and follow illustrated guides to connecting AI agents.',
+    href: '/learn',
+  },
   {
     icon: BookOpen,
     title: 'User Documentation',
@@ -112,6 +119,11 @@ export default function DocsHubPage() {
             to build custom integrations.
           </p>
         </div>
+      </section>
+
+      <section id="commands" className="mx-auto mt-16 max-w-3xl scroll-mt-24">
+        <h2 className="mb-6 text-2xl font-bold">Commands</h2>
+        <InstallCommands />
       </section>
     </div>
   )

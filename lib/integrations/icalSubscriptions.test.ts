@@ -14,6 +14,7 @@ import {
   syncSubscription,
   backoffMinutes,
   fetchIcsFeed,
+  normalizeFeedUrl,
   SUBSCRIPTION_SYNC_INTERVAL_MINUTES,
 } from './icalSubscriptions'
 
@@ -600,5 +601,53 @@ describe('a feed that has not changed', () => {
       o.table === 'user_events' && o.op === 'update' && o.payload?.status === 'canceled')
     expect(canceled).toHaveLength(1)
     expect(canceled[0].filters).toContainEqual(['eq', 'id', 'evt-new'])
+  })
+})
+
+describe('Apple Calendar feeds (ICS-001, ICS-002)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('TC-ICS-W1: a webcal:// link passes the URL guard and is fetched over https', async () => {
+    expect(normalizeFeedUrl('  webcal://p185-caldav.icloud.com/published/2/abc ')).toBe('https://p185-caldav.icloud.com/published/2/abc')
+    const fetchMock = vi.fn(async () => new Response('BEGIN:VCALENDAR\r\nEND:VCALENDAR', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(fetchIcsFeed('webcal://p185-caldav.icloud.com/published/2/abc')).resolves.toMatchObject({ changed: true })
+    expect(fetchMock.mock.calls[0][0]).toBe('https://p185-caldav.icloud.com/published/2/abc')
+  })
+
+  it('TC-ICS-W2: the SSRF guard still rejects private hosts behind webcal://', async () => {
+    await expect(fetchIcsFeed('webcal://127.0.0.1/x.ics')).rejects.toThrow('ICAL_URL_NOT_ALLOWED')
+  })
+
+  it('TC-ICS-TZ1: DTSTART;TZID=America/New_York keeps the local wall time (2 PM stays 2 PM Eastern)', () => {
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VEVENT', 'UID:a', 'SUMMARY:Walk Cookie',
+      'DTSTART;TZID=America/New_York:20261224T140000',
+      'DTEND;TZID=America/New_York:20261224T150000',
+      'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:b', 'SUMMARY:Summer',
+      'DTSTART;TZID="America/New_York":20260715T180000',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n')
+    const [winter, summer] = parseIcsText(ics)
+    expect(winter.start_time).toBe('2026-12-24T19:00:00.000Z')
+    expect(winter.end_time).toBe('2026-12-24T20:00:00.000Z')
+    expect(summer.start_time).toBe('2026-07-15T22:00:00.000Z')
+  })
+
+  it('TC-ICS-TZ2: floating times use X-WR-TIMEZONE; UTC and unknown zones are unchanged', () => {
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'X-WR-TIMEZONE:America/Chicago',
+      'BEGIN:VEVENT', 'UID:f', 'SUMMARY:Floating', 'DTSTART:20261225T180000', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:z', 'SUMMARY:Utc', 'DTSTART;TZID=America/New_York:20261225T180000Z', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:u', 'SUMMARY:Unknown', 'DTSTART;TZID=Not/AZone:20261225T180000', 'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n')
+    const [floating, utc, unknown] = parseIcsText(ics)
+    expect(floating.start_time).toBe('2026-12-26T00:00:00.000Z')
+    expect(utc.start_time).toBe('2026-12-25T18:00:00.000Z')
+    expect(unknown.start_time).toBe('2026-12-25T18:00:00.000Z')
   })
 })

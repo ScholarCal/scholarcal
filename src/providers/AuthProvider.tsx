@@ -108,7 +108,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = async () => {
     try {
-      const { error } = await supabase.auth.signOut()
+      const { error } = await supabase.auth.signOut({ scope: 'local' }) // SEC-017: this browser only
       if (error) throw error
     } catch (error) {
       console.error('Error signing out:', error)

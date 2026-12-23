@@ -19,6 +19,12 @@ export default function SdkDocsPage() {
         ScholarCal provides official SDKs for JavaScript/TypeScript, Python,
         and an Agent SDK for building autonomous calendar workflows.
       </p>
+      <p role="note" className="mt-6 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
+        <strong>These SDKs aren’t published yet.</strong> The install commands below won’t work, and the
+        examples show the planned design. To build today, use the{' '}
+        <Link href="/docs/api" className="underline underline-offset-4">REST API</Link> or connect an agent
+        through <Link href="/docs/agent-skills" className="underline underline-offset-4">MCP</Link>.
+      </p>
 
       {/* SDK cards */}
       <div className="mt-12 grid gap-6 sm:grid-cols-3">

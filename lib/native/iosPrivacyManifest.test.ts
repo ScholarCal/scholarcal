@@ -20,8 +20,13 @@ describe('iOS privacy manifest', () => {
       'OtherUserContent',
       'AudioData',
       'ProductInteraction',
+      'Contacts',
+      'EmailsOrTextMessages',
+      'PhotosorVideos',
+      'CustomerSupport',
+      'OtherUsageData',
     ]) {
-      expect(manifest).toContain(`NSPrivacyCollectedDataType${dataType}`)
+      expect(manifest).toContain(`<string>NSPrivacyCollectedDataType${dataType}</string>`)
     }
   })
 

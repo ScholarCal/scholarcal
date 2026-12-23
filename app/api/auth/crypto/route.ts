@@ -12,6 +12,31 @@ const denied = () => json({ error: 'Wallet request expired or invalid. Start aga
 const currentUser = async () => (await (await createClient()).auth.getUser()).data.user
 const cookie = 'scholarcal_wallet'
 const uuid = (s: unknown) => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s)
+// WAL-003: the packaged iPhone app (WKWebView origin) signs in with a native wallet app. It has
+// no cookie jar here, so it holds the browser secret itself and sends it back with `finish`.
+const NATIVE_APP_ORIGINS = new Set(['capacitor://localhost'])
+const nativeApp = (request: Request) => NATIVE_APP_ORIGINS.has(request.headers.get('origin') ?? '')
+const cors = (request: Request, response: Response) => {
+  if (!nativeApp(request)) return response
+  response.headers.set('Access-Control-Allow-Origin', request.headers.get('origin')!)
+  response.headers.set('Vary', 'Origin')
+  return response
+}
+
+export async function OPTIONS(request: Request) {
+  if (!nativeApp(request)) return new Response(null, { status: 204 })
+  return cors(
+    request,
+    new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Max-Age': '86400',
+      },
+    })
+  )
+}
 
 export async function GET() {
   const user = await currentUser()
@@ -25,10 +50,15 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  return cors(request, await handle(request))
+}
+
+async function handle(request: Request) {
   try {
     const origin = new URL(request.url).origin
+    const app = nativeApp(request)
     if (
-      request.headers.get('origin') !== origin ||
+      (!app && request.headers.get('origin') !== origin) ||
       ![
         'https://scholarcal.com',
         'https://www.scholarcal.com',
@@ -40,6 +70,8 @@ export async function POST(request: Request) {
     const db: SupabaseClient = createAdminClient()
     const jar = await cookies()
     const now = new Date().toISOString()
+    // The app has no web session here: it may only start, sign and finish a sign-in.
+    if (app && (b.action === 'unlink' || (b.link !== undefined && b.link !== false))) return denied()
     if (b.action === 'unlink') {
       const user = await currentUser()
       if (!user || !uuid(b.id)) return denied()
@@ -73,14 +105,14 @@ export async function POST(request: Request) {
         secure: origin.startsWith('https:'),
         maxAge: 300,
       })
-      return json({ ticket: data.id })
+      return json(app ? { ticket: data.id, secret: browser_secret } : { ticket: data.id })
     }
     if (!uuid(b.ticket)) return denied()
     const active = (q: any) =>
       q.eq('id', b.ticket).eq('origin', origin).gt('expires', new Date().toISOString())
     if (b.action === 'finish') {
-      const secret = jar.get(cookie)?.value
-      if (!secret || !uuid(b.receipt)) return denied()
+      const secret = app ? b.secret : jar.get(cookie)?.value
+      if (!uuid(secret) || !uuid(b.receipt)) return denied()
       // DELETE RETURNING is the only path to an account write or a session.
       const { data: row } = await active(db.from('wallet_challenges').delete())
         .eq('browser_secret', secret)

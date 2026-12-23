@@ -1,3 +1,4 @@
+import { deliverSurface, surfaceKey } from '../_shared/iosSurface.ts'
 import { normalizePushPrivateKey, pushPresentation, applePushPayload, reminderPushText } from '../_shared/pushPresentation.ts'
 import { APNS_HOSTS, apnsEnvironment, apnsSandboxFallbackEnabled, classifyFcmFailure, sendApnsWithFallback, summarizePushFanout, type ApnsAttempt } from '../_shared/pushTokenErrors.ts'
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
@@ -5,7 +6,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.49.1'
 import { importPKCS8, SignJWT } from 'npm:jose@6.2.3'
 import { composeReminderSms, evaluateSmsEligibility, type SmsDeliverySettings } from '../_shared/sms.ts'
 import { liveActivityHeaders } from '../_shared/liveActivity.ts'
-import { reconcileLiveActivities, startLiveActivity } from '../_shared/liveActivityDispatch.ts'
+import { reconcileLiveActivities, countdownStarter } from '../_shared/liveActivityDispatch.ts'
 import { DUPLICATE_REMINDER_CODE, findDuplicateReminderTwin } from '../_shared/reminderTwins.ts'
 
 const supabase = createClient(
@@ -666,7 +667,7 @@ Deno.serve(async (req: Request) => {
           provider = 'push'
           const { data: subscriptions, error: subscriptionError } = await (supabase as any)
             .from('notification_subscriptions')
-            .select('channel,provider,endpoint,p256dh,auth')
+            .select('channel,provider,endpoint,p256dh,auth,installation_id')
             .eq('user_id', row.user_id)
             .eq('enabled', true)
             .limit(20)
@@ -679,11 +680,12 @@ Deno.serve(async (req: Request) => {
           } else {
             const results: PushDeliveryResult[] = []
             for (const subscription of subscriptions) {
-              const result = await deliverPushSubscription(subscription as StoredPushSubscription, {
+              const key = surfaceKey(row.id, row.payload)
+              const result = await deliverSurface(supabase, row.user_id, subscription, key, () => deliverPushSubscription(subscription as StoredPushSubscription, {
                 title: row.title,
                 body: row.body,
                 data: { ...(row.payload ?? {}), notification_job_id: row.id, expires_at: row.expires_at },
-              })
+              }), countdownStarter(supabase, deliverLiveActivityPush, row, now.getTime(), key))
               if (result.disable_subscription) {
                 // NTF-011: retire the dead token so later jobs skip it; the app
                 // re-registers on its next launch and the upsert re-enables it.
@@ -699,11 +701,6 @@ Deno.serve(async (req: Request) => {
               results.push(result)
             }
             const outcome = summarizePushFanout(results, permanentConfigurationFailure)
-            // NTF-017: the reminder also starts the iOS countdown banner (best effort).
-            if (outcome.success && row.payload?.kind === 'event_reminder') {
-              try { await startLiveActivity(supabase as any, deliverLiveActivityPush, row, now.getTime()) }
-              catch (error) { console.warn('[reminders-dispatch] live activity start skipped', error instanceof Error ? error.message : error) }
-            }
             success = outcome.success
             providerMessageId = providerMessageId ?? outcome.providerMessageId
             if (!outcome.success) {

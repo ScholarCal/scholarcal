@@ -8,6 +8,7 @@ import {
   type UpdateScheduleIntent,
 } from '@/lib/scheduling/schema'
 import { parseScheduleIntent, validateIntentTimes } from '@/lib/scheduling/validate'
+import { updatedEventSpan } from '@/lib/scheduling/updatedEventSpan'
 import { commitEvent } from '@/lib/scheduling/commitEvent'
 import { applyMeetingLinkFlags, requestedConferencingType } from '@/lib/scheduling/conferencingIntent'
 import { AssistantReminderPolicy } from '@/lib/assistant/AssistantReminderPolicy'
@@ -163,6 +164,12 @@ function confirmationAssistantMessage(input: {
   ].filter(Boolean).join(' ')
 }
 
+/** A validation failure as sentences, not the raw JSON issue list the chat used to show. */
+function confirmationErrorMessage(error: unknown): string {
+  if (error instanceof z.ZodError) return uniqueWarnings(error.issues.map((issue) => issue.message)).join(' ')
+  return error instanceof Error ? error.message : 'Failed to confirm schedule'
+}
+
 async function storeCommandReceipt(supabase: any, input: {
   userId: string
   eventId: string
@@ -196,12 +203,18 @@ function createIntentFromUpdate(existing: ExistingEvent, update: UpdateScheduleI
   const start = localDateTime(existing.start_time, timezone)
   const end = localDateTime(existing.end_time, timezone)
   const inclusiveExistingEndDate = (() => {
-    if (!existing.all_day) return end.date !== start.date ? end.date : undefined
+    if (!existing.all_day) return end.date
     const value = new Date(`${end.date}T12:00:00Z`)
     value.setUTCDate(value.getUTCDate() - 1)
-    const inclusive = value.toISOString().slice(0, 10)
-    return inclusive !== start.date ? inclusive : undefined
+    return value.toISOString().slice(0, 10)
   })()
+  const span = updatedEventSpan({
+    date: start.date,
+    end_date: inclusiveExistingEndDate,
+    start_time: existing.all_day ? '00:00' : start.time,
+    end_time: existing.all_day ? '00:00' : end.time,
+    all_day: existing.all_day === true,
+  }, update.event)
   return createScheduleIntentSchema.parse({
     action: 'create',
     addMeet: update.addMeet,
@@ -210,12 +223,7 @@ function createIntentFromUpdate(existing: ExistingEvent, update: UpdateScheduleI
     event: {
       id: existing.id,
       title: update.event.title ?? existing.title,
-      date: update.event.date ?? start.date,
-      end_date: update.event.end_date === null
-        ? undefined
-        : update.event.end_date ?? inclusiveExistingEndDate,
-      start_time: update.event.start_time ?? (existing.all_day ? '00:00' : start.time),
-      end_time: update.event.end_time ?? (existing.all_day ? '00:00' : end.time),
+      ...span,
       description: update.event.description !== undefined ? update.event.description : existing.description,
       location: update.event.location !== undefined ? update.event.location : existing.location,
       color: update.event.color !== undefined ? update.event.color : existing.color,
@@ -623,7 +631,7 @@ async function confirmSchedule(request: Request, auth: NonNullable<Awaited<Retur
       message: assistantMessage,
     })
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Failed to confirm schedule'
+    const message = confirmationErrorMessage(error)
     if (claimedCommand) {
       await failEventCommand(claimedCommand.db, {
         idempotencyKey: claimedCommand.idempotencyKey,

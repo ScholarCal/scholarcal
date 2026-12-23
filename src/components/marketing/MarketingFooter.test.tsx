@@ -32,4 +32,11 @@ describe('MarketingFooter', () => {
     expect(html.match(/href="\/blog"/g)).toHaveLength(1)
     expect(html).toContain('>Blog</a>')
   })
+
+  it('TC-BRD-TM-02: states the trademark next to the existing copyright line', () => {
+    const html = renderToStaticMarkup(<MarketingFooter />)
+
+    expect(html).toContain('ScholarCal. All rights reserved.')
+    expect(html).toContain('ScholarCal™ and the ScholarCal logo are our trademarks.')
+  })
 })

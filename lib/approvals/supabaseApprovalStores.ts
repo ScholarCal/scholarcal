@@ -1,9 +1,10 @@
+import { deliverSurface, surfaceKey } from '../../supabase/functions/_shared/iosSurface'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { SupabaseDeviceRepository } from '@/lib/devices/supabaseDeviceStores'
 import { deliverPushSubscription, retirePushSubscription, type StoredPushSubscription } from '@/lib/notifications/dispatchPush'
 import { ApprovalDesk, type ApprovalActivities, type ApprovalNotifier, type ApprovalRepository, type ApprovalRow, type PublicApproval } from './approvals'
 import { approvalPush } from './approvalPush'
-import { endApprovalActivity, startApprovalActivity, type LiveActivitySender } from './approvalLiveActivity'
+import { endApprovalActivity, approvalActivityStartPayload, type LiveActivitySender } from './approvalLiveActivity'
 import { deliverApnsLiveActivity } from '@/lib/notifications/deliverMobilePush'
 
 const COLUMNS = 'id,user_id,requested_by_device_id,requested_by_label,request_id,action,detail,status,decided_via,created_at,expires_at,decided_at'
@@ -56,22 +57,23 @@ export class PushApprovalNotifier implements ApprovalNotifier {
   async asked(approval: PublicApproval, userId: string) {
     const startedAt = this.now().toISOString()
     const { data, error } = await (this.db as any).from('notification_subscriptions')
-      .select('channel,provider,endpoint,p256dh,auth').eq('user_id', userId).eq('enabled', true).eq('channel', 'mobile_push').limit(20)
+      .select('channel,provider,endpoint,p256dh,auth,installation_id').eq('user_id', userId).eq('enabled', true).eq('channel', 'mobile_push').limit(20)
     if (error) {
       await this.record(approval, userId, startedAt, [], `subscriptions: ${error.message}`)
       throw new Error(`approval push: ${error.message}`)
     }
     const payload = approvalPush(approval)
     const results = await Promise.all(((data ?? []) as StoredPushSubscription[]).map(async (subscription) => {
-      const result = await this.deliver(subscription, payload).catch((cause: unknown) => ({
+      const result = await deliverSurface(this.db, userId, subscription, surfaceKey(approval.id, payload.data),
+        () => this.deliver(subscription, payload),
+        token => this.sendActivity(token, approvalActivityStartPayload(approval, this.now().getTime()), Date.parse(approval.expires_at)),
+      ).catch((cause: unknown) => ({
         success: false, provider_message_id: null, error: cause instanceof Error ? cause.message : String(cause), disable_subscription: false, error_code: 'APPROVAL_PUSH_THREW',
       }))
       if (result.disable_subscription) await retirePushSubscription(this.db, userId, subscription, result.error_code)
       return { subscription, result }
     }))
     await this.record(approval, userId, startedAt, results, null)
-    // DEV-043: and the Lock Screen / Dynamic Island request with its buttons in view.
-    await startApprovalActivity(this.db as any, this.sendActivity, userId, approval, this.now().getTime())
   }
 
   /** Best effort: a failed record never blocks the request itself. */

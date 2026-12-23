@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -15,7 +15,7 @@ const message = { id: 'job', thread_id: 'thread', body: 'Hello' }
 type AgentOutput = { stdout?: string; stderr?: string; code?: number; delayMs?: number }
 
 function fixture(bin: string, files: string[] = [], platform = 'linux', options: {
-  localFiles?: Record<string, string>; outputs?: AgentOutput[]; timeoutMs?: number
+  localFiles?: Record<string, string>; outputs?: AgentOutput[]; timeoutMs?: number; env?: Record<string, string>
 } = {}) {
   const installed = [bin, ...files].map(file => join('install dir', file))
   const saved = new Map(Object.entries(options.localFiles ?? {}))
@@ -29,7 +29,7 @@ function fixture(bin: string, files: string[] = [], platform = 'linux', options:
     writeFileSync: (file: string, contents: string) => saved.set(file, contents),
     appendFileSync: vi.fn(), rmSync: vi.fn(),
   }
-  const spawn = vi.fn((_bin: string, _args: string[], _options: { shell: boolean }) => {
+  const spawn = vi.fn((_bin: string, _args: string[], _options: { shell: boolean; env: Record<string, string> }) => {
     const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() })
     const output = options.outputs?.shift()
     const finish = () => {
@@ -43,7 +43,7 @@ function fixture(bin: string, files: string[] = [], platform = 'linux', options:
     else queueMicrotask(finish)
     return child
   })
-  const runner = new AgentRunner({ fs, spawn, env: { PATH: 'install dir' }, profile: 'profile', home: 'owner', platform, timeoutMs: options.timeoutMs })
+  const runner = new AgentRunner({ fs, spawn, env: options.env ?? { PATH: 'install dir' }, profile: 'profile', home: 'owner', platform, timeoutMs: options.timeoutMs })
   return { runner, spawn, session }
 }
 
@@ -62,6 +62,37 @@ describe('agent launch isolation', () => {
       expect(() => load('node:child_process').execFileSync(join(empty, 'codex'), ['--version']))
         .toThrow('Tests may only launch registered fixture agents')
     } finally { rmSync(empty, { recursive: true }) }
+  })
+})
+
+describe('the Windows search path (DEV-031)', () => {
+  // Windows usually names the variable Path, and a plain copy of process.env is case-sensitive.
+  const searchPath = ['install dir', 'nodejs', 'system32'].join(delimiter)
+  const pathKeys = (env: Record<string, string>) => Object.keys(env).filter(key => key.toUpperCase() === 'PATH')
+
+  it.each(['Path', 'PATH', 'path'])('TC-DEV-031-09: finds the agent and gives the job the whole search path when it is named %s', async key => {
+    const { runner, spawn } = fixture('codex.cmd', [], 'win32', { env: { [key]: searchPath, SystemRoot: 'windows' } })
+    expect(await runner.run({ ...message, runtime: 'codex' })).toMatchObject({ ok: true })
+    const { env } = spawn.mock.calls[0][2]
+    expect(pathKeys(env)).toEqual(['PATH'])
+    expect(env.PATH.split(delimiter)).toEqual(expect.arrayContaining(['install dir', 'nodejs', 'system32']))
+    expect(env.SystemRoot).toBe('windows')
+  })
+
+  it('TC-DEV-031-10: uses the name Windows itself would use when a copy holds both', async () => {
+    const { runner, spawn } = fixture('codex.cmd', [], 'win32', { env: { Path: 'stale', PATH: searchPath } })
+    expect(await runner.run({ ...message, runtime: 'codex' })).toMatchObject({ ok: true })
+    const { env } = spawn.mock.calls[0][2]
+    expect(pathKeys(env)).toEqual(['PATH'])
+    expect(env.PATH.split(delimiter)).not.toContain('stale')
+  })
+
+  it('TC-DEV-031-11: keeps names case-sensitive on macOS and Linux', async () => {
+    const { runner, spawn } = fixture('codex', [], 'linux', { env: { PATH: 'install dir', Path: 'unrelated' } })
+    expect(await runner.run({ ...message, runtime: 'codex' })).toMatchObject({ ok: true })
+    const { env } = spawn.mock.calls[0][2]
+    expect(env.Path).toBe('unrelated')
+    expect(env.PATH.split(delimiter)).not.toContain('unrelated')
   })
 })
 

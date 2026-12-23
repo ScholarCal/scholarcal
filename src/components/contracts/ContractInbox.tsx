@@ -1,22 +1,20 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { PrintComposer } from './PrintComposer'
+import { PrintMaterials } from './PrintMaterials'
+import type { PrintProfile, PrintProfiles } from '@/lib/contracts/printProfile'
+import { WebsiteComposer } from './WebsiteComposer'
+import { offerError } from '@/lib/contracts/websiteOffer'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { APPROVAL_POLL_MS } from '@/lib/approvals/approvalClient'
 import { ContractDetail, type Detail } from './ContractDetail'
+import { ContractNavContext, waitingFirst, type ContractRow, type ContractView } from './ContractsNav'
 
 type Inbox = {
-  contracts: Array<{
-    id: string
-    revision: number
-    state: string
-    waiting: boolean
-    task: string
-    peer: string
-    sent: boolean
-  }>
+  contracts: ContractRow[]
   pairs: Array<{ id: string; peer: string; peer_id: string; granted: boolean }>
 }
 async function get<T>(path: string): Promise<T> {
@@ -25,13 +23,17 @@ async function get<T>(path: string): Promise<T> {
   return r.json()
 }
 
-export function ContractInbox({ user }: { user: string }) {
+export function ContractInbox({ user, sidebarOpen }: { user: string; sidebarOpen: boolean }) {
   const [data, setData] = useState<Inbox>({ contracts: [], pairs: [] })
   const [open, setOpen] = useState(false),
     [id, select] = useState(''),
     [detail, setDetail] = useState<Detail>()
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('')
+  const [panel, setPanel] = useState<ContractView['panel']>()
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [prints, setPrints] = useState<PrintProfiles>()
+  const { setNav } = useContext(ContractNavContext)
   const seq = useRef(0)
   const link = useSearchParams()?.get('contract')
   const shown = useRef(new Set<string>())
@@ -42,12 +44,16 @@ export function ContractInbox({ user }: { user: string }) {
       const next = await get<Inbox>('inbox')
       if (n !== seq.current) return
       setData(next)
+      setStatus('ready')
       if (id && open) {
         const d = await get<Detail>(id)
         if (n === seq.current) setDetail(d)
       }
     } catch {
-      if (n === seq.current) setError('Could not refresh contracts. Try again.')
+      if (n === seq.current) {
+        setStatus('failed')
+        setError('Could not refresh contracts. Try again.')
+      }
     }
   }, [id, open])
   useEffect(() => {
@@ -81,6 +87,41 @@ export function ContractInbox({ user }: { user: string }) {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [refresh])
+  const show = useCallback((view: ContractView = {}) => {
+    select(view.id ?? '')
+    setDetail(undefined)
+    setPanel(view.panel)
+    setError('')
+    setOpen(true)
+  }, [])
+  useEffect(() => {
+    setNav({ contracts: data.contracts, status, open: show })
+  }, [data, status, show, setNav])
+  useEffect(() => {
+    if (!open) return
+    let live = true
+    // Optional: without it the print form offers common materials.
+    get<PrintProfiles>('print-profile')
+      .then((next) => live && setPrints(next))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [open])
+  async function saveMaterials(profile: PrintProfile) {
+    try {
+      const r = await fetch('/api/contracts/print-profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(profile),
+      })
+      return r.ok
+    } catch {
+      return false
+    }
+  }
+  // Signing out unmounts the inbox, so its rows must leave the sidebar too.
+  useEffect(() => () => setNav(null), [setNav])
   const waiting = data.contracts.filter((c) => c.waiting)
   const row = data.contracts.find((c) => c.id === id)
   async function write(path: string, body: Record<string, unknown>) {
@@ -94,7 +135,9 @@ export function ContractInbox({ user }: { user: string }) {
       })
       if (!r.ok)
         setError(
-          r.status === 409
+          path === '/api/contracts' && !body.draft_id
+            ? offerError((await r.json()).code)
+            : r.status === 409
             ? 'Contract changed. Review the latest terms.'
             : (await r.json()).code || 'Action failed.'
         )
@@ -103,25 +146,22 @@ export function ContractInbox({ user }: { user: string }) {
         setDetail(undefined)
       }
       await refresh()
+      return r.ok
     } catch {
       setError('Check your connection and refresh before retrying.')
+      return false
     } finally {
       setBusy(false)
     }
   }
   return (
     <>
-      <Button
-        variant={waiting.length ? 'default' : 'outline'}
-        size="sm"
-        className="fixed bottom-20 right-5 z-40 shadow-md"
-        onClick={() => {
-          setError('')
-          setOpen(true)
-        }}
-      >
-        Contracts{waiting.length ? ' · ' + waiting.length + ' waiting' : ''}
-      </Button>
+      {/* Contracts live in the sidebar. With it closed, a waiting decision still needs a way in. */}
+      {!sidebarOpen && waiting.length > 0 && (
+        <Button size="sm" className="fixed bottom-20 right-5 z-40 shadow-md" onClick={() => show()}>
+          Contracts · {waiting.length} waiting
+        </Button>
+      )}
       <Dialog
         open={open}
         onOpenChange={(v) => {
@@ -129,6 +169,7 @@ export function ContractInbox({ user }: { user: string }) {
             setOpen(v)
             select('')
             setDetail(undefined)
+            setPanel(undefined)
             setError('')
           }
         }}
@@ -164,16 +205,37 @@ export function ContractInbox({ user }: { user: string }) {
                 All contracts
               </Button>
               {detail?.id === id && (!row || row.revision === detail.revision) ? (
-                <ContractDetail key={id + detail.revision} c={detail} user={user} write={write} busy={busy} />
+                <ContractDetail
+                  key={id + detail.revision}
+                  c={detail}
+                  user={user}
+                  write={async (path, body) => {
+                    await write(path, body)
+                  }}
+                  busy={busy}
+                />
               ) : (
                 <p>Loading terms…</p>
               )}
             </>
           ) : (
             <>
+              <WebsiteComposer
+                start={panel === 'website'}
+                busy={busy}
+                pairs={data.pairs}
+                send={(offer) => write('/api/contracts', offer)}
+              />
+              <PrintComposer
+                start={panel === 'print'}
+                stock={prints?.contacts}
+                busy={busy}
+                pairs={data.pairs}
+                send={(offer) => write('/api/contracts', offer)}
+              />
               <div>
                 {!data.contracts.length && <p>No contracts yet.</p>}
-                {[...waiting, ...data.contracts.filter((c) => !c.waiting)].map((c) => (
+                {waitingFirst(data.contracts).map((c) => (
                   <button
                     key={c.id}
                     className="block w-full text-left text-sm border-b py-3 hover:bg-muted"
@@ -183,14 +245,20 @@ export function ContractInbox({ user }: { user: string }) {
                       setDetail(undefined)
                     }}
                   >
-                    <strong>{c.peer}</strong> · {c.sent ? 'Sent' : 'Received'} · {c.state.replaceAll('_', ' ')}{' '}
-                    {c.waiting && <mark>Review</mark>}
+                    <strong>{c.peer}</strong> · {c.sent ? 'Sent' : 'Received'} ·{' '}
+                    {c.state.replaceAll('_', ' ')} {c.waiting && <mark>Review</mark>}
                     <br />
                     {c.task}
                   </button>
                 ))}
               </div>
-              <details>
+              {prints && (
+                <details>
+                  <summary className="cursor-pointer font-medium">My 3D print materials</summary>
+                  <PrintMaterials profile={prints.own} save={saveMaterials} />
+                </details>
+              )}
+              <details open={panel === 'permissions'}>
                 <summary className="cursor-pointer font-medium">Contact permissions</summary>
                 <p className="text-sm my-2">
                   Allow a contact to offer tasks. Each offer still needs your approval. Revoking cancels

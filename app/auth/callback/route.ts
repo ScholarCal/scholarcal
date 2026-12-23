@@ -6,6 +6,7 @@ import type { Database } from '@/types/supabase'
 import { getMissingDisplayNamePatch, hasLinkedProviderIdentity } from '@/lib/auth/authUser'
 import { resolveCallbackProvider, resolveReturnTo } from '@/lib/auth/signinRedirect'
 import { sanitizeProviderErrorReason } from '@/lib/auth/signinErrors'
+import { isLinkCallback, linkResultPath } from '@/lib/auth/signInMethods'
 import { attributeReferralFromCookie } from '@/lib/referrals/attributeReferralFromCookie'
 import { buildDesktopHandoffUrl, isDesktopHandoff, renderDesktopHandoffPage } from '@/lib/auth/desktopSignIn'
 
@@ -49,6 +50,11 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get('code')
   const returnTo = resolveReturnTo(searchParams)
   const expectedProvider = resolveCallbackProvider(searchParams)
+  // SEC-016: a signed-in person connecting another login. The sign-in page sends
+  // signed-in people straight on, so an error shown there would never be read.
+  const linking = isLinkCallback(searchParams)
+  const linkResult = (errorCode?: string, reason?: string) =>
+    NextResponse.redirect(`${origin}${linkResultPath(expectedProvider, errorCode, reason)}`)
 
   // DSK-011: Mac desktop sign-in ran in the person's browser (so Touch ID
   // passkeys work). The PKCE verifier is in the app, not here, so don't
@@ -75,6 +81,7 @@ export async function GET(request: NextRequest) {
       errorCode: searchParams.get('error_code'),
       description: reason,
     })
+    if (linking) return linkResult(searchParams.get('error_code') ?? providerError, reason)
     return NextResponse.redirect(buildSignInErrorUrl(
       origin,
       searchParams,
@@ -117,6 +124,7 @@ export async function GET(request: NextRequest) {
             expectedProvider,
             error: identitiesError?.message,
           })
+          if (linking) return linkResult('identity_link_failed')
           return NextResponse.redirect(buildSignInErrorUrl(
             origin,
             searchParams,
@@ -126,6 +134,8 @@ export async function GET(request: NextRequest) {
           ))
         }
       }
+
+      if (linking) return linkResult()
 
       const namePatch = getMissingDisplayNamePatch(data.user)
       if (namePatch) {
@@ -140,6 +150,7 @@ export async function GET(request: NextRequest) {
     }
 
     console.error('PKCE exchange error:', error)
+    if (linking) return linkResult(error.code ?? 'callback_error')
 
     if (process.env.NODE_ENV !== 'production') {
       return NextResponse.json(
@@ -160,6 +171,8 @@ export async function GET(request: NextRequest) {
       { code: error.code ?? 'unknown' },
     ))
   }
+
+  if (linking) return linkResult('missing_code')
 
   return NextResponse.redirect(buildSignInErrorUrl(
     origin,

@@ -13,6 +13,7 @@ import { EMPTY_NOTE_DOCUMENT } from './noteDocument'
 import { NoteList } from './NoteList'
 import { FlashcardStudy } from './FlashcardStudy'
 import type { EditableNote, NoteRecord, NoteResponse, NotesListResponse } from './noteTypes'
+import { DEFAULT_NOTES_SCOPE, notesListUrl, type NotesScope } from './noteSharingUi'
 import dynamic from 'next/dynamic'
 
 const loadNoteEditor = () => import('./NoteWorkspaceEditor')
@@ -49,12 +50,22 @@ export function NotesWorkspace({ initialNoteId, initialStudy = false }: { initia
   const createMutationRef = useRef<string | null>(null)
   // STD-006: `/notes?study=due` (the study nudge link) opens the Study view.
   const [studyOpen, setStudyOpen] = useState(initialStudy)
+  // ORG-007: mine / shared with me / one organization's notes.
+  const [scope, setScope] = useState<NotesScope>(DEFAULT_NOTES_SCOPE)
+  const [organizations, setOrganizations] = useState<Array<{ id: string; name: string }>>([])
+
+  useEffect(() => {
+    void fetch('/api/notes/organizations', { credentials: 'include' })
+      .then((response) => response.ok ? response.json() : { organizations: [] })
+      .then((body) => setOrganizations(Array.isArray(body.organizations) ? body.organizations : []))
+      .catch(() => {})
+  }, [])
 
   const loadNotes = useCallback(async () => {
     setLoading(true)
     setLoadError(null)
     try {
-      const response = await fetch(`/api/notes?limit=${NOTES_PAGE_SIZE}&page=1`, { credentials: 'include' })
+      const response = await fetch(notesListUrl(scope, 1, NOTES_PAGE_SIZE), { credentials: 'include' })
       const body = await response.json().catch(() => ({})) as NotesListResponse
       if (!response.ok) throw new Error(body.error ?? 'Could not load notes.')
       const loaded = (body.notes ?? []).map(normalizeNote)
@@ -74,14 +85,14 @@ export function NotesWorkspace({ initialNoteId, initialStudy = false }: { initia
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [scope])
 
   const loadMoreNotes = async () => {
     if (loadingMore || !hasMore) return
     setLoadingMore(true)
     try {
       const nextPage = page + 1
-      const response = await fetch(`/api/notes?limit=${NOTES_PAGE_SIZE}&page=${nextPage}`, { credentials: 'include' })
+      const response = await fetch(notesListUrl(scope, nextPage, NOTES_PAGE_SIZE), { credentials: 'include' })
       const body = await response.json().catch(() => ({})) as NotesListResponse
       if (!response.ok) throw new Error(body.error ?? 'Could not load more notes.')
       const incoming = (body.notes ?? []).map(normalizeNote)
@@ -297,6 +308,12 @@ export function NotesWorkspace({ initialNoteId, initialStudy = false }: { initia
               setMobileEditorOpen(true)
             }}
             onStudy={() => setStudyOpen(true)}
+            scope={scope}
+            organizations={organizations}
+            onScopeChange={(next) => {
+              setSelectedId(null)
+              setScope(next)
+            }}
           />
         </aside>
 
@@ -310,6 +327,8 @@ export function NotesWorkspace({ initialNoteId, initialStudy = false }: { initia
               onLocalChange={(value) => updateLocalListItem(selected.id, value)}
               onSaved={mergeSavedNote}
               onDelete={deleteNote}
+              organizations={organizations}
+              onOrganizationChange={(noteId, organizationId) => setNotes((current) => current.map((item) => item.id === noteId ? { ...item, organization_id: organizationId } : item))}
             />
           ) : detailLoading ? (
             <div className="grid flex-1 place-items-center text-sm text-muted-foreground">

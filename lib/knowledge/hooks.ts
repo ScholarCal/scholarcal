@@ -1,4 +1,5 @@
 import { after } from 'next/server'
+import { isAiAllowed } from '@/lib/privacy/aiConsent'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createEmbeddingProvider } from './embeddings'
 import { KnowledgeIndexer } from './indexer'
@@ -27,6 +28,8 @@ export function refreshKnowledgeIndexInBackground({
   if (!embedder || !userId) return
   const run = async () => {
     try {
+      // SEC-018: indexing sends the text of notes, events and mail for embedding.
+      if (!(await isAiAllowed(userId))) return
       const db = createAdminClient()
       await new KnowledgeIndexer(db, embedder).drainQueue({ userId, maxSources })
     } catch (error) {

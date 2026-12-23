@@ -53,6 +53,7 @@
     "@hookform/resolvers": "^3.9.0",
     "@livekit/components-react": "^2.9.20",
     "@livekit/components-styles": "^1.2.0",
+    "@metamask/connect-evm": "^2.1.1",
     "@modelcontextprotocol/sdk": "1.29.0",
     "@next/swc-wasm-nodejs": "14.1.0",
     "@prisma/client": "^6.2.1",

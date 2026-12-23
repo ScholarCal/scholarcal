@@ -320,6 +320,38 @@
   background: rgb(200 155 60 / 0.18);
 }
 
+/* Two messages take turns in one call-to-action card, 7 seconds each. */
+.marketing-cta-message {
+  animation: marketing-cta-cycle 14s ease-in-out infinite;
+}
+
+.marketing-cta-message + .marketing-cta-message {
+  animation-delay: -7s;
+}
+
+/* The Motion control on home can pause the page: keep the first message. */
+[data-paused='true'] > .marketing-cta-message {
+  animation: none;
+}
+
+[data-paused='true'] > .marketing-cta-message + .marketing-cta-message {
+  display: none;
+}
+
+@keyframes marketing-cta-cycle {
+  0%,
+  44% {
+    opacity: 1;
+  }
+  48%,
+  97% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
 .marketing-tagline-stage {
   position: relative;
   min-height: clamp(6.5rem, 12.5vw, 11.5rem);
@@ -399,6 +431,14 @@
   .marketing-secondary-button:hover,
   .marketing-feature-card:hover {
     transform: none;
+  }
+
+  .marketing-cta-message {
+    animation: none;
+  }
+
+  .marketing-cta-message + .marketing-cta-message {
+    display: none;
   }
 
   .marketing-tagline-line-first {

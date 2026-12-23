@@ -1,6 +1,6 @@
 const os = require('node:os')
 const path = require('node:path')
-const { findCommandIn } = require('./agent-connect')
+const { findCommandIn, searchPath, withSearchPath } = require('./agent-connect')
 const { MODEL_ID, discoverCliModels } = require('./model-discovery')
 const { modelRefusal } = require('./model-refusal')
 
@@ -116,7 +116,7 @@ function agentPath({ env = process.env, platform = process.platform, home = os.h
   const extra = platform === 'win32'
     ? [path.join(env.APPDATA || '', 'npm'), path.join(home, '.local', 'bin')]
     : ['/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.local', 'bin'), path.join(home, '.volta', 'bin'), path.join(home, '.bun', 'bin'), path.join(home, '.npm-global', 'bin')]
-  return [binDir, ...String(env.PATH || '').split(path.delimiter), ...extra].filter(Boolean).filter((dir, i, all) => all.indexOf(dir) === i).join(path.delimiter)
+  return [binDir, ...searchPath(env, platform).split(path.delimiter), ...extra].filter(Boolean).filter((dir, i, all) => all.indexOf(dir) === i).join(path.delimiter)
 }
 
 function truncate(text) {
@@ -309,10 +309,8 @@ class AgentRunner {
           cwd: this.home, shell, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
           // Its own process group, so Stop and the time limit reach what the agent started.
           detached: this.platform !== 'win32',
-          env: {
-            ...this.env, ...(grant?.env || {}),
-            PATH: [grant?.binDir, agentPath({ env: this.env, platform: this.platform, home: this.home, binDir: path.dirname(runtimeBin) })].filter(Boolean).join(path.delimiter),
-          },
+          env: withSearchPath({ ...this.env, ...(grant?.env || {}) }, this.platform,
+            [grant?.binDir, agentPath({ env: this.env, platform: this.platform, home: this.home, binDir: path.dirname(runtimeBin) })].filter(Boolean).join(path.delimiter)),
         })
       } catch (error) {
         if (!previous) this.forgetChat(message)

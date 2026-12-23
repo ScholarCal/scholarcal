@@ -1,4 +1,5 @@
 import { WalletAuth } from '@/components/crypto/WalletAuth'
+import { SignInMethods } from './SignInMethods'
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -58,6 +59,7 @@ export function AccountSettings({ settings, onUpdate }: AccountSettingsProps) {
           <User className="h-5 w-5" /> Profile
         </h2>
         <div className="space-y-4">
+          <SignInMethods />
           <WalletAuth link />
           <div className="space-y-2">
             <Label>Name</Label>

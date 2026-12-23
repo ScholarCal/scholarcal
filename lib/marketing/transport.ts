@@ -1,8 +1,13 @@
+import type { Completion } from './agent'
 import { cited, type Source } from './product'
 
 // A whole cited sentence is the smallest safe unit. A provider frame can split
 // both the citation and a credential. Never forward unvalidated frame bytes.
-export async function streamAnswer(response: Response, sources: Source[], emit: (s: string) => void) {
+export async function streamAnswer(
+  response: Response,
+  sources: Source[],
+  emit: (s: string) => void,
+): Promise<Completion> {
   if (!response.body) throw Error('Missing response stream')
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = '',
@@ -10,7 +15,7 @@ export async function streamAnswer(response: Response, sources: Source[], emit: 
     pending = '',
     done = false,
     blocked = false
-  const usage: Record<string, number> = {}
+  let usage: Completion['usage']
   try {
     while (!done) {
       const chunk = await reader.read()
@@ -20,17 +25,18 @@ export async function streamAnswer(response: Response, sources: Source[], emit: 
       buffer = lines.pop()!
       for (const line of lines) {
         if (!line.startsWith('data:')) continue
-        const event = JSON.parse(line.slice(5))
-        if (event.type === 'error') throw Error('Agent stream failed')
-        if (event.type === 'message_start') Object.assign(usage, event.message.usage)
-        if (event.type === 'message_delta') Object.assign(usage, event.usage)
-        if (event.type === 'message_stop') {
+        const frame = line.slice(5).trim()
+        if (frame === '[DONE]') {
           done = true
           break
         }
-        if (event.type !== 'content_block_delta' || event.delta.type !== 'text_delta') continue
-        text += event.delta.text
-        pending += event.delta.text
+        const event = JSON.parse(frame)
+        if (event.error) throw Error('Agent stream failed')
+        if (event.usage) usage = event.usage
+        const token = event.choices?.[0]?.delta?.content
+        if (!token) continue
+        text += token
+        pending += token
         if (!blocked && /\[M[\dM, ]+\][.!?]\s*$/.test(pending)) {
           const answer = cited(pending, sources)
           if (!answer || /ESCALATE/i.test(text)) blocked = true
@@ -43,5 +49,5 @@ export async function streamAnswer(response: Response, sources: Source[], emit: 
     reader.releaseLock()
   }
   if (!done) throw Error('Incomplete response')
-  return { content: [{ type: 'text', text: blocked ? 'ESCALATE' : text }], usage }
+  return { choices: [{ message: { content: blocked ? 'ESCALATE' : text } }], usage }
 }

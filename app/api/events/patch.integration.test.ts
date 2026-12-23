@@ -268,6 +268,7 @@ describe('PATCH /api/events', () => {
     await PATCH(makeRequest({ id: EVENT_ID, location: 'Lib' }))
     expect(auditInsert).toHaveBeenCalledOnce()
     const payload = auditInsert.mock.calls[0][0]
+    expect(payload.user_id).toBe(USER_ID)
     expect(payload.event_type).toBe('EVENT_METADATA_UPDATED')
   })
 

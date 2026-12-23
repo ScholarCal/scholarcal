@@ -6,6 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { Clock, Calendar, CalendarClock, Hash, Flag, ListChecks } from "lucide-react";
 import { GettingStartedChecklist } from "@/components/onboarding/GettingStartedChecklist";
 import { BirthdaySettingsCard } from "@/components/settings/BirthdaySettingsCard";
+import { AiFeaturesCard } from "@/components/settings/AiFeaturesCard";
 import type { Settings } from "@/types/settings";
 import { BackgroundPicker } from '@/components/appearance/BackgroundPicker';
 
@@ -92,6 +93,8 @@ export function GeneralSettings({ settings, onUpdate }: GeneralSettingsProps) {
       </Card>
 
       <BirthdaySettingsCard />
+
+      <AiFeaturesCard />
 
       <Card className="p-6">
         <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">

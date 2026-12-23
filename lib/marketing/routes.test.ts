@@ -4,7 +4,7 @@ import { POST as chat } from '@/app/api/chat/public/route'
 import { POST as live } from '@/app/api/public/v1/live/route'
 import { Threads, type Thread } from './threads'
 import { SupportAgent } from './agent'
-const fixture = vi.hoisted(() => ({ rpc: vi.fn(), after: vi.fn(), key: vi.fn() }))
+const fixture = vi.hoisted(() => ({ rpc: vi.fn(), after: vi.fn(), key: vi.fn(), allowed: vi.fn() }))
 vi.mock('next/server', async (original) => ({
   ...(await original<typeof import('next/server')>()),
   after: fixture.after,
@@ -13,6 +13,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: () => ({ auth: { getUser: async () => ({ data: { user: null } }) } }),
 }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc: fixture.rpc }) }))
+vi.mock('@/lib/privacy/aiConsent', () => ({ isAiAllowed: fixture.allowed }))
 vi.mock('@/lib/auth/apiKey', () => ({ validateApiKeyFromHeader: fixture.key }))
 const id = '6fd20825-b3a1-462e-be07-2904d6355e92'
 const thread: Thread = {
@@ -35,9 +36,10 @@ const ask = (text: string) =>
     }),
   )
 beforeEach(() => {
+  fixture.allowed.mockResolvedValue(true)
   fixture.key.mockResolvedValue({ userId: 'owner', scopes: ['agent:write', 'agent:read'] })
   vi.stubEnv('SCHOLARCAL_OWNER_USER_ID', 'owner')
-  vi.stubEnv('ANTHROPIC_API_KEY', '')
+  vi.stubEnv('OPENAI_API_KEY', '')
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -93,7 +95,8 @@ it('escalates an uncertain answer, defers device notification, returns ticket in
   expect(recover).toHaveBeenCalledWith(waiting)
 })
 it('only proposes a checkout and never calls it from the hosted agent', async () => {
-  vi.stubEnv('ANTHROPIC_API_KEY', 'test')
+  vi.stubEnv('OPENAI_API_KEY', 'test')
+  vi.stubEnv('OPENAI_BASE_URL', '')
   const step = vi.fn(async () => ({
     ...thread,
     user_id: 'self',
@@ -109,13 +112,26 @@ it('only proposes a checkout and never calls it from the hosted agent', async ()
     .fn()
     .mockResolvedValueOnce(
       Response.json({
-        content: [{ type: 'tool_use', name: 'action', id: 'tool', input: { choice: 'plus' } }],
+        choices: [
+          {
+            message: {
+              content: null,
+              tool_calls: [
+                {
+                  id: 'tool',
+                  type: 'function',
+                  function: { name: 'action', arguments: '{"choice":"plus"}' },
+                },
+              ],
+            },
+          },
+        ],
         usage: {},
       }),
     )
     .mockResolvedValueOnce(
       Response.json({
-        content: [{ type: 'text', text: 'Review your monthly checkout [M1].' }],
+        choices: [{ message: { content: 'Review your monthly checkout [M1].' } }],
         usage: {},
       }),
     )
@@ -123,7 +139,15 @@ it('only proposes a checkout and never calls it from the hosted agent', async ()
   try {
     await new SupportAgent(store, thread, 'test').live()
     expect(call).toHaveBeenCalledTimes(2)
-    expect(call.mock.calls.every((c) => c[0] === 'https://api.anthropic.com/v1/messages')).toBe(true)
+    expect(call.mock.calls.every((c) => c[0] === 'https://api.openai.com/v1/chat/completions')).toBe(
+      true,
+    )
+    // GPT-6 Luna accepts tools in Chat Completions only with reasoning off.
+    const [first, second] = call.mock.calls.map((c) => JSON.parse(c[1].body))
+    expect(first.reasoning_effort).toBe('none')
+    expect(first.tools[0].type).toBe('function')
+    expect(second.messages.at(-2).tool_calls[0].id).toBe('tool')
+    expect(second.messages.at(-1)).toMatchObject({ role: 'tool', tool_call_id: 'tool' })
     expect(step).toHaveBeenCalledWith(
       id,
       'finish',
@@ -131,6 +155,22 @@ it('only proposes a checkout and never calls it from the hosted agent', async ()
         entry: expect.objectContaining({ action: expect.objectContaining({ href: 'pro_monthly' }) }),
       }),
     )
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+it('SEC-018 sends nothing to the model for a member who turned AI features off', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'test')
+  fixture.allowed.mockResolvedValue(false)
+  const [call, find, step] = [vi.fn(), vi.fn(), vi.fn()]
+  vi.stubGlobal('fetch', call)
+  const store = { step, search: { find } } as unknown as Threads
+  const agent = new SupportAgent(store, { ...thread, user_id: 'member' }, 'test')
+  try {
+    expect(await agent.fast('Can I import a syllabus?')).toBeNull()
+    await agent.live()
+    expect(await agent.fast('What is ScholarCal?')).not.toBeNull()
+    for (const mock of [call, find, step]) expect(mock).not.toHaveBeenCalled()
   } finally {
     vi.unstubAllGlobals()
   }

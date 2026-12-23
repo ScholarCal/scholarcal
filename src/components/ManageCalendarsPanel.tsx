@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { toast } from '@/components/ui/use-toast'
 import { SharedCalendar, PERSONAL_CALENDAR_ID } from './SharedCalendarsSidebar'
+import { organizationCalendarLabel } from '@/lib/organizations/coreUi'
 
 interface ManageCalendarsPanelProps {
   isOpen: boolean
@@ -196,6 +197,11 @@ export function ManageCalendarsPanel({
                 <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground capitalize">
                   {cal.role}
                 </span>
+                {organizationCalendarLabel(cal) && (
+                  <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-primary/10 text-primary truncate max-w-[10rem]" title="Organization calendar: every member can edit">
+                    {organizationCalendarLabel(cal)}
+                  </span>
+                )}
                 {cal.memberCount !== undefined && cal.memberCount > 0 && (
                   <span className="text-[10px] text-muted-foreground">
                     • {cal.memberCount} member{cal.memberCount > 1 ? 's' : ''}

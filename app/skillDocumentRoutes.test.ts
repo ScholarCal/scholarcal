@@ -69,7 +69,8 @@ describe('public ScholarCal agent documents', () => {
   it('TC-SKL-003-02: tells agents to connect through hosted MCP or REST, never to install an unpublished package', async () => {
     const text = (await (await getSkill()).text()).replace(/\r\n/g, '\n').replace(/\s+/g, ' ')
     expect(text).toContain('use the hosted MCP endpoint (`/api/mcp`) with a scoped API key, or call the REST API with the same key')
-    expect(text).toContain('No ScholarCal package is published to npm or any MCP registry yet')
+    expect(text).toContain('npx -y @scholarcal/mcp')
+    expect(text).toContain('No other ScholarCal package is published yet')
     expect(text).not.toContain('can run the bundled `@scholarcal/mcp` server')
     expect(text).not.toMatch(/npm (?:i|install) (?:-g )?@scholarcal\//)
   })

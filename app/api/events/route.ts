@@ -22,6 +22,7 @@ import {
   type DestinationResolution,
 } from '@/lib/scheduling/providerDestinations'
 import { claimEventCommand, failEventCommand } from '@/lib/scheduling/eventCommands'
+import { noticeAssignedEventMove } from '@/lib/organizations/assignmentsMoveNotice'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -398,6 +399,7 @@ export async function POST(request: Request) {
     }
 
     const { error: auditError } = await supabase.from('audit_events').insert({
+      user_id: user.id,
       entity_type: 'user_event',
       entity_id: event.id,
       event_type: 'EVENT_CREATED',
@@ -837,6 +839,11 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'Event changed in another session. Reload and try again.', code: 'EVENT_VERSION_CONFLICT' }, { status: 409 })
     }
 
+    // ORG-006: when someone other than the assigner moves an assigned event,
+    // the assigner gets one in-app notice. Best-effort: never fails the move.
+    // The public PATCH (agents, MCP update_event) delegates here, so it is covered too.
+    await noticeAssignedEventMove({ previous: existing, updated, movedBy: user.id })
+
     // Study blocks also have a task-side time range. Keep it aligned when the
     // user moves a generated session from the regular calendar editor.
     let taskBlockError: string | null = null
@@ -858,6 +865,7 @@ export async function PATCH(request: Request) {
 
     // Best-effort audit
     const { error: auditError } = await supabase.from('audit_events').insert({
+      user_id: user.id,
       entity_type: 'user_event',
       entity_id: updated.id,
       event_type: completionChanged
@@ -1178,6 +1186,7 @@ export async function DELETE(request: Request) {
     )
 
     await supabase.from('audit_events').insert({
+      user_id: user.id,
       entity_type: 'user_event',
       entity_id: event.id,
       event_type: 'EVENT_CANCELED',

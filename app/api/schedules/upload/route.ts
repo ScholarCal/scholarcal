@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import path from 'node:path'
 import { del, list, put } from '@vercel/blob'
+import { aiPermissionGate } from '@/lib/privacy/aiConsent'
 import { createClient } from '@/lib/supabase/server'
 import {
   parseScheduleSourcesWithAi,
@@ -133,6 +134,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    const aiDenied = await aiPermissionGate(user.id)
+    if (aiDenied) return aiDenied
+
     const form = await request.formData()
     const files = form.getAll('images').filter((v): v is File => v instanceof File)
     const durationWeeksRaw = String(form.get('duration_weeks') ?? '4')
@@ -255,6 +259,7 @@ export async function POST(request: Request) {
     const warnings = await scheduleReminders(supabase, inserted ?? [], settings, timezone, user.id, parsed.warnings)
 
     await (supabase as any).from('audit_events').insert({
+      user_id: user.id,
       entity_type: 'schedule_upload',
       entity_id: uploadBatchId,
       event_type: 'SCHEDULE_IMAGE_IMPORTED',
@@ -353,6 +358,7 @@ export async function DELETE(request: Request) {
     }
 
     await (supabase as any).from('audit_events').insert({
+      user_id: user.id,
       entity_type: 'schedule_upload',
       entity_id: uploadBatchId ?? user.id,
       event_type: 'SCHEDULE_UPLOAD_DELETED',

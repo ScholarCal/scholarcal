@@ -1,6 +1,6 @@
 # Task contracts between agents
 
-Status: **Server core implemented, migration pending.** The owner inbox, consent screen, notification queue, signed claims and reports are implemented. iPhone owner proofs and push actions require a new TestFlight build. Requirement IDs `TCT-001`..`TCT-020`.
+Status: **Server core implemented, migration pending.** The owner inbox, consent screen, notification queue, signed claims and reports are implemented. iPhone owner proofs and push actions require a new TestFlight build. Requirement IDs `TCT-001`..`TCT-022`.
 
 This is step 4 of the agent-to-agent plan (other people's agents; see `device-agents.md`). It
 also lays the groundwork for later on-chain contracts. It builds on what exists and adds no
@@ -293,6 +293,15 @@ owners. Event inserts enqueue notices. End-to-end device checks remain pending.
 | `TCT-018` | Rate and size limits per §10 apply; retried ids never create a second contract. | implemented |
 | `TCT-019` | Removing the contact or the scope blocks new offers and cancels open offers at once; accepted work continues until cancelled, and both owners are told. | implemented |
 | `TCT-020` | Contracts are not plan-gated. | implemented |
+| `TCT-021` | An owner can ask a connected contact for a website over HTTPS without a shared tailnet. Preserve the brief, send Website (SCHOLARCAL-SITE-V1) via report_text with all limits on and nullable display-only credits. Reuse the request UUID on retry and explain missing recipient consent. | implemented |
+| `TCT-022` | Only valid website deliveries get an isolated preview and index.html download. All other reports remain text. | implemented |
+| `TCT-023` | The web sidebar has a Contracts section under Chat History: website request, contact permissions, up to five contracts with waiting decisions first, and all contracts. With the sidebar closed, a floating Contracts button appears only while a decision is waiting. | implemented |
+| `TCT-024` | An owner can ask a connected contact for a 3D print. The STL is measured and hashed in the browser and never uploaded. Signed terms carry the 3D print (SCHOLARCAL-PRINT-V1) lines: material, color, 1 to 5 copies, finished size, scale, byte count, SHA-256 and an https link. The recipient sees those details and can check a downloaded file against them. ScholarCal MUST NOT start a printer; the recipient does, then their verified machine reports progress. The form tells people not to enter a street address. | implemented |
+| `TCT-025` | A printer's owner can list the materials they keep in stock and the extra business days for a special color. Only the owner and connected contacts whom that owner allows to offer tasks can read the list; the acting user always comes from an owner session, never a request field or API key. The request form then offers only listed materials, or common ones when there is no list. The recipient of a print request can answer with a quote, sent as an ordinary signed counteroffer whose terms add the Quote (SCHOLARCAL-QUOTE-V1) lines: print, labor, shipping, failure allowance, total, business days and who covers failed prints. A quote whose total does not equal its lines MUST NOT be shown as a quote. The customer's acceptance signs that price. ScholarCal MUST NOT take, hold or move the money. | implemented |
+
+### Website delivery
+
+A deliver body of at most 4000 characters begins with `SCHOLARCAL-SITE-V1` and LF followed by compact JSON. Require exactly brand (56), category (65), headline (108), intro (430), callToAction (40), sectionTitle (88), footnote (190) as strings with these maximum lengths, theme (forest/cobalt/ink/clay/orchid/lagoon), style (studio/journal/modern), motif (summit/orbit/wave/city), and items (2–6 objects containing only name and description strings up to 53 and 280 characters respectively). Escape all text. Use the same static document for download and an empty-sandbox srcdoc iframe with CSP `default-src 'none'; style-src 'unsafe-inline'`. No scripts, outbound links, forms or external resources. The page is byte-identical to the ScholarCal Node preview the builder approved; a pinned digest over every theme, style and motif guards this. The call to action only scrolls within the page.
 
 ## 12. Decisions (Ethan, 2026-12-14)
 

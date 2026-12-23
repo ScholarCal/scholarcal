@@ -8,6 +8,7 @@ import {
   buildNativeOAuthCallbackUrl,
   resolveCallbackProvider,
 } from '../../../lib/auth/signinRedirect'
+import { keepSessionWhenRateLimited } from './sessionBootstrap'
 import {
   getMissingDisplayNamePatch,
   hasLinkedProviderIdentity,
@@ -29,6 +30,7 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
     persistSession: true,
     autoRefreshToken: true,
   },
+  global: { fetch: keepSessionWhenRateLimited((input, init) => fetch(input, init)) },
 })
 
 export type NativeAuthProvider = SignInProviderId

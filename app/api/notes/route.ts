@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server'
 import { createNoteResponse } from '@/lib/notes/writeRequest'
 import { authenticateRequest } from '@/lib/auth/requestAuth'
 import { listNotesQuerySchema } from '@/lib/notes/schema'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { listOrganizationNotes, listSharedWithMe } from '@/lib/notes/sharing'
+import { sharingErrorResponse } from '@/lib/notes/sharingHttp'
 import {
   NotesServiceError,
   listCanonicalNotes,
@@ -37,9 +40,20 @@ export async function GET(request: Request) {
   }
 
   try {
+    // ORG-007: "Shared with me" and the organization filter read other
+    // people's notes, so they run on the service role with explicit checks.
+    if (parsed.data.view === 'shared' || parsed.data.organization_id) {
+      const admin = createAdminClient() as any
+      const result = parsed.data.view === 'shared'
+        ? await listSharedWithMe(admin, auth.user.id, parsed.data)
+        : await listOrganizationNotes(admin, auth.user.id, parsed.data.organization_id!, parsed.data)
+      return NextResponse.json({ success: true, ...result, notes: result.notes.map(noteForApi) })
+    }
     const result = await listCanonicalNotes({ db: auth.supabase as any, userId: auth.user.id, query: parsed.data })
     return NextResponse.json({ success: true, ...result, notes: result.notes.map(noteForApi) })
   } catch (error) {
+    const sharing = sharingErrorResponse(error)
+    if (sharing) return sharing
     const usageLimit = weeklyUsageLimitFromError(error)
     if (usageLimit) {
       return NextResponse.json(weeklyUsageLimitPayload(usageLimit), { status: 429 })

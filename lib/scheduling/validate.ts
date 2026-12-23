@@ -2,7 +2,7 @@ import { addMinutes, isBefore } from 'date-fns'
 import { scheduleIntentSchema, type ScheduleIntent } from './schema'
 import { getTimezoneOffsetString } from '@/lib/utils/timezone'
 
-function addCalendarDays(date: string, days: number): string {
+export function addCalendarDays(date: string, days: number): string {
   const value = new Date(`${date}T12:00:00Z`)
   value.setUTCDate(value.getUTCDate() + days)
   return value.toISOString().slice(0, 10)
@@ -20,15 +20,15 @@ export function parseScheduleIntent(payload: unknown): ScheduleIntent {
  * like 11:00 to 10:00, which would imply 23 hours, to be caught as the mistake
  * it almost certainly is.
  */
-const MAX_OVERNIGHT_MINUTES = 12 * 60
+export const MAX_OVERNIGHT_MINUTES = 12 * 60
 
-function clockToMinutes(clock: string): number {
+export function clockToMinutes(clock: string): number {
   const [hours, minutes] = clock.split(':').map(Number)
   return (hours || 0) * 60 + (minutes || 0)
 }
 
 /** True when `end` is best understood as falling on the following day. */
-function crossesMidnight(startClock: string, endClock: string): boolean {
+export function crossesMidnight(startClock: string, endClock: string): boolean {
   const start = clockToMinutes(startClock)
   const end = clockToMinutes(endClock)
   if (end > start) return false

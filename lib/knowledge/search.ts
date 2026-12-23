@@ -3,6 +3,7 @@ import { KNOWLEDGE_TABLE, KnowledgeIndexer } from './indexer'
 import { analyzeQuery, containsWord, type QueryAnalysis } from './queryAnalysis'
 import { INBOX_PREFIX, readableCalendarEventIds, type Db } from './sources'
 import type { KnowledgeSourceType } from './types'
+import { loadAuthors, resolveNoteAccess } from '@/lib/notes/sharing'
 
 /**
  * Agent retrieval over the knowledge index (API-012, API-013).
@@ -30,6 +31,12 @@ export type KnowledgeHit = {
   score: number
   metadata: Record<string, unknown>
   links: KnowledgeLinks
+  /**
+   * ORG-007: set when the hit is a note someone else wrote and shared with the
+   * caller (directly or through an organization). Cite it with the author.
+   */
+  author?: { id: string; name: string }
+  shared?: boolean
 }
 
 export type RpcChunk = {
@@ -43,6 +50,8 @@ export type RpcChunk = {
   similarity: number | null
   keyword_rank?: number | null
   score?: number | null
+  /** The chunk's author (the RPC returns other people's readable notes too). */
+  owner_user_id?: string | null
 }
 
 export function knowledgeLinks(sourceType: KnowledgeSourceType, sourceId: string, metadata: Record<string, unknown> = {}): KnowledgeLinks {
@@ -93,6 +102,21 @@ function toHit(row: RpcChunk, query: string, score: number): KnowledgeHit {
     metadata,
     links: knowledgeLinks(row.source_type, row.source_id, metadata),
   }
+}
+
+/**
+ * ORG-007: the search RPCs also return notes other people shared with the
+ * caller (checked in SQL at query time). Mark those hits and name the author.
+ */
+async function withAuthors<T extends KnowledgeHit & { owner_user_id?: string | null }>(db: Db, userId: string, hits: T[]): Promise<T[]> {
+  const others = [...new Set(hits.map((hit) => hit.owner_user_id).filter((id): id is string => Boolean(id) && id !== userId))]
+  if (others.length === 0) return hits
+  const authors = await loadAuthors(db, others)
+  return hits.map((hit) => {
+    if (!hit.owner_user_id || hit.owner_user_id === userId) return hit
+    const author = authors.get(hit.owner_user_id) ?? { id: hit.owner_user_id, name: 'A ScholarCal user' }
+    return { ...hit, author, shared: true, metadata: { ...hit.metadata, shared: true, author_name: author.name } }
+  })
 }
 
 function round(value: number): number {
@@ -279,9 +303,10 @@ export async function searchKnowledge({
 
   // Per-source cap already applied in SQL; kept as a guard on the response shape.
   const ranked = rankKnowledgeHits(capPerSource((data ?? []) as RpcChunk[], perSource), analysis).slice(0, limit)
+  const hits = ranked.map((row) => ({ ...toHit(row, analysis.keywordQuery, row.rank_score), owner_user_id: row.owner_user_id ?? null }))
   return {
     mode: embedding ? 'hybrid' : 'keyword',
-    results: ranked.map((row) => toHit(row, analysis.keywordQuery, row.rank_score)),
+    results: (await withAuthors(db, userId, hits)).map(({ owner_user_id: _owner, ...hit }) => hit),
     index,
   }
 }
@@ -343,7 +368,24 @@ export async function findRelated({
     .order('chunk_index')
     .limit(1)
   if (anchorError) throw new Error(anchorError.message)
-  const anchor = (anchorRows ?? [])[0] as { metadata: Record<string, unknown> | null; occurred_at: string | null } | undefined
+  let anchor = (anchorRows ?? [])[0] as { metadata: Record<string, unknown> | null; occurred_at: string | null } | undefined
+  // ORG-007: a note someone shared with the caller can be the anchor too,
+  // read from its author's index after a live access check.
+  if (!anchor && sourceType === 'note') {
+    const access = await resolveNoteAccess(db, userId, sourceId).catch(() => null)
+    if (access && access.note.user_id !== userId) {
+      const { data: sharedRows, error: sharedError } = await db
+        .from(KNOWLEDGE_TABLE)
+        .select('source_type,source_id,chunk_index,metadata,occurred_at')
+        .eq('user_id', access.note.user_id)
+        .eq('source_type', 'note')
+        .eq('source_id', sourceId)
+        .order('chunk_index')
+        .limit(1)
+      if (sharedError) throw new Error(sharedError.message)
+      anchor = (sharedRows ?? [])[0] as typeof anchor
+    }
+  }
   if (!anchor) return null
   // An event in a shared calendar the owner has left is not theirs to read.
   if (sourceType === 'calendar_event' && !(await readableCalendarEventIds(db, userId, [sourceId])).has(sourceId)) return null
@@ -351,7 +393,9 @@ export async function findRelated({
   const allowed = (type: KnowledgeSourceType) => !types?.length || types.includes(type)
 
   const merged = new Map<string, RelatedHit>()
+  const owners = new Map<string, string>()
   const consider = (row: RpcChunk, reason: RelatedReason, score: number) => {
+    if (row.owner_user_id) owners.set(`${row.source_type}:${row.source_id}`, row.owner_user_id)
     if (row.source_type === sourceType && row.source_id === sourceId) return
     if (!allowed(row.source_type)) return
     const key = `${row.source_type}:${row.source_id}`
@@ -419,9 +463,11 @@ export async function findRelated({
     }
   }
 
-  const related = [...merged.values()]
-    .sort((a, b) => b.score - a.score || (b.occurred_at ?? '').localeCompare(a.occurred_at ?? ''))
+  const ordered = [...merged.entries()]
+    .sort(([, a], [, b]) => b.score - a.score || (b.occurred_at ?? '').localeCompare(a.occurred_at ?? ''))
     .slice(0, cap)
+    .map(([key, hit]) => ({ ...hit, owner_user_id: owners.get(key) ?? null }))
+  const related = (await withAuthors(db, userId, ordered)).map(({ owner_user_id: _owner, ...hit }) => hit as RelatedHit)
   return {
     anchor: {
       source_type: sourceType,

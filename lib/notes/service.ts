@@ -29,6 +29,10 @@ export type NoteRow = {
   course_id: string | null
   course_name: string | null
   meeting_id: string | null
+  /** ORG-007: organization tag (members read it). */
+  organization_id?: string | null
+  /** ORG-009: the calendar event this note is a writeup for. */
+  linked_event_id?: string | null
   tags: string[]
   source_provider: string
   source_external_id: string | null
@@ -70,8 +74,8 @@ export class NotesServiceError extends Error {
   }
 }
 
-const FULL_NOTE_SELECT = 'id,user_id,title,content_json,content_markdown,plain_text,excerpt,schema_version,version,last_mutation_id,course_id,course_name,meeting_id,tags,source_provider,source_external_id,source_metadata,occurred_at,is_pinned,archived_at,deleted_at,created_at,updated_at'
-const NOTE_LIST_SELECT = 'id,title,excerpt,schema_version,version,course_id,course_name,meeting_id,tags,source_provider,source_external_id,source_metadata,occurred_at,sort_at,is_pinned,archived_at,created_at,updated_at'
+const FULL_NOTE_SELECT = 'id,user_id,title,content_json,content_markdown,plain_text,excerpt,schema_version,version,last_mutation_id,course_id,course_name,meeting_id,organization_id,linked_event_id,tags,source_provider,source_external_id,source_metadata,occurred_at,is_pinned,archived_at,deleted_at,created_at,updated_at'
+const NOTE_LIST_SELECT = 'id,title,excerpt,schema_version,version,course_id,course_name,meeting_id,organization_id,linked_event_id,tags,source_provider,source_external_id,source_metadata,occurred_at,sort_at,is_pinned,archived_at,created_at,updated_at'
 const REVISION_FULL_SELECT = 'id,note_id,user_id,version,title,content_json,content_markdown,plain_text,schema_version,reason,created_at'
 const REVISION_LIST_SELECT = 'id,note_id,version,title,schema_version,reason,created_at'
 
@@ -147,7 +151,7 @@ export async function createCanonicalNote({
     ? noteDocumentToMarkdown(content)
     : options.contentMarkdownOverride
 
-  const row = {
+  const row: Record<string, unknown> = {
     user_id: userId,
     title: input.title,
     content_json: content,
@@ -166,6 +170,10 @@ export async function createCanonicalNote({
     occurred_at: input.occurred_at ?? null,
     is_pinned: input.is_pinned,
   }
+  // Only written when given, so callers that never link anything keep the
+  // exact insert they always sent.
+  if (input.organization_id !== undefined) row.organization_id = input.organization_id
+  if (input.linked_event_id !== undefined) row.linked_event_id = input.linked_event_id
 
   const { data, error } = await db
     .from('notes')
@@ -295,7 +303,7 @@ export async function patchCanonicalNote({
     updated_at: new Date().toISOString(),
   }
   if (sourceMetadata) update.source_metadata = { ...existing.source_metadata, ...sourceMetadata }
-  for (const field of ['title', 'course_id', 'course_name', 'meeting_id', 'tags', 'occurred_at', 'is_pinned', 'archived_at'] as const) {
+  for (const field of ['title', 'course_id', 'course_name', 'meeting_id', 'organization_id', 'linked_event_id', 'tags', 'occurred_at', 'is_pinned', 'archived_at'] as const) {
     if (hasOwn(input, field)) update[field] = input[field]
   }
   if (hasOwn(input, 'content_json')) {

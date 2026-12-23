@@ -219,7 +219,7 @@ private extension Data {
 class ContractOwnerPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "ContractOwnerPlugin"
     let jsName = "ContractOwner"
-    let pluginMethods = [CAPPluginMethod(name: "sign", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "sign", returnType: CAPPluginReturnPromise)]
 
     private struct Stored: Codable {
         let id: String

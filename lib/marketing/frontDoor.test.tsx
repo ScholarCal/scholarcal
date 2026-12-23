@@ -28,6 +28,17 @@ describe('SEO-004 findable front door', () => {
     for (const path of paths) {
       if (path === '/' || path === '/agents') continue // storefrontMetadata, covered in SEO-002
       if (path.startsWith('/blog/')) continue // post canonicals come from blog_posts, covered in BLG-003
+      if (path === '/learn') {
+        const { metadata } = await import('../../app/(marketing)/learn/page')
+        expect(metadata.alternates?.canonical, path).toBe(path)
+        continue
+      }
+      if (path.startsWith('/learn/')) {
+        const { generateMetadata } = await import('../../app/(marketing)/learn/[slug]/page')
+        const metadata = await generateMetadata({ params: Promise.resolve({ slug: path.slice('/learn/'.length) }) })
+        expect(metadata.alternates?.canonical, path).toBe(path)
+        continue
+      }
       const dir = `app/(marketing)${path}`
       const files = [`${dir}/page.tsx`, `${dir}/layout.tsx`].filter(existsSync)
       const canonical = files.map(source).join('\n').match(/canonical:\s*'([^']+)'/)

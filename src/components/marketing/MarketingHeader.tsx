@@ -1,6 +1,8 @@
 'use client'
 
+import { DISCORD_INVITE_URL } from '@/lib/brand/community'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { Menu } from 'lucide-react'
 import { BrandLogo } from '@/components/brand/BrandLogo'
@@ -15,6 +17,8 @@ const NAV_LINKS = [
   { label: 'Agents', href: '/agents' },
   { label: 'Pricing', href: '/pricing' },
   { label: 'Enterprise', href: '/enterprise' },
+  { label: 'Learn', href: '/learn' },
+  { label: 'Blog', href: '/blog' },
   { label: 'Docs', href: '/docs' },
   { label: 'Help', href: '/help' },
   { label: 'Integrations', href: '/integrations' },
@@ -23,6 +27,8 @@ const NAV_LINKS = [
 ]
 
 export function MarketingHeader() {
+  const pathname = usePathname()
+  const current = (href: string) => pathname === href || pathname?.startsWith(href + '/') ? 'page' : undefined
   const { user, loading } = useAuth()
   const [open, setOpen] = useState(false)
 
@@ -41,12 +47,13 @@ export function MarketingHeader() {
           </Link>
 
           {/* Desktop nav */}
-          <nav className="hidden xl:flex items-center gap-5 ml-1">
+          <nav className="hidden xl:flex items-center gap-3.5 2xl:gap-5 ml-1">
             {NAV_LINKS.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+                aria-current={current(link.href)}
+                className="text-sm font-medium text-[var(--marketing-copy)] transition-colors hover:text-foreground aria-[current=page]:text-blue-700 dark:aria-[current=page]:text-blue-300"
               >
                 {link.label}
               </Link>
@@ -57,6 +64,11 @@ export function MarketingHeader() {
         {/* Right side */}
         <div className="ml-auto flex items-center gap-2">
           <ModeToggle />
+          <Button asChild size="sm" variant="outline" className="marketing-secondary-button hidden rounded-full xl:inline-flex">
+            <a href={DISCORD_INVITE_URL} target="_blank" rel="noopener noreferrer">
+              Discord ↗
+            </a>
+          </Button>
           {!loading && (
             user ? (
               <Button asChild size="sm" className="marketing-primary-button">
@@ -77,7 +89,7 @@ export function MarketingHeader() {
                 <span className="sr-only">Toggle menu</span>
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-[260px]">
+            <SheetContent side="right" className="w-[260px] overflow-y-auto">
               <SheetTitle className="sr-only">Mobile menu</SheetTitle>
               <nav className="flex flex-col gap-4 mt-8">
                 {NAV_LINKS.map((link) => (
@@ -85,11 +97,17 @@ export function MarketingHeader() {
                     key={link.href}
                     href={link.href}
                     onClick={() => setOpen(false)}
-                    className="text-sm font-medium text-muted-foreground hover:text-foreground"
+                    aria-current={current(link.href)}
+                    className="text-sm font-medium text-[var(--marketing-copy)] hover:text-foreground aria-[current=page]:text-blue-700 dark:aria-[current=page]:text-blue-300"
                   >
                     {link.label}
                   </Link>
                 ))}
+                <Button asChild size="sm" variant="outline" className="marketing-secondary-button rounded-full">
+                  <a href={DISCORD_INVITE_URL} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
+                    Discord ↗
+                  </a>
+                </Button>
               </nav>
             </SheetContent>
           </Sheet>

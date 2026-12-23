@@ -12,6 +12,7 @@
  * small loss; a proposal not going out because the ranker threw is a real one.
  */
 
+import { isAiAllowed } from '@/lib/privacy/aiConsent'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { LocalEventsSource, buildAvailabilityProfile } from './availabilityProfile'
 import { createAnthropicRankerTransport, hasAnthropicCredentials } from './rankers/anthropicTransport'
@@ -97,7 +98,7 @@ export async function rankProposalSlots(input: {
     })
 
     const rules = new RuleBasedRanker(profile)
-    const reasoner = input.enableModel ? new LlmSlotRanker(profile, rules, reasonerOptions()) : null
+    const reasoner = input.enableModel && await isAiAllowed(input.userId) ? new LlmSlotRanker(profile, rules, reasonerOptions()) : null
     const composite = new CompositeRanker(rules, reasoner, {
       ...(input.onDegraded ? { onDegraded: input.onDegraded } : {}),
     })

@@ -129,7 +129,7 @@ function unescapeICalText(text: string): string {
  * previous day anywhere west of UTC (e.g. an assignment due Wednesday would
  * show Tuesday 8 PM in US Eastern), which is the "a day early" bug.
  */
-export function parseICalDate(value: string): { iso: string; dateOnly: boolean } {
+export function parseICalDate(value: string, tzid?: string | null): { iso: string; dateOnly: boolean } {
   const clean = value.replace(/[^0-9TZ]/g, '')
   if (clean.length >= 15) {
     const y = clean.slice(0, 4)
@@ -138,8 +138,13 @@ export function parseICalDate(value: string): { iso: string; dateOnly: boolean }
     const h = clean.slice(9, 11)
     const mi = clean.slice(11, 13)
     const s = clean.slice(13, 15)
-    const z = clean.endsWith('Z') ? 'Z' : '.000Z'
-    return { iso: `${y}-${m}-${d}T${h}:${mi}:${s}${z}`, dateOnly: false }
+    if (!clean.endsWith('Z') && tzid) {
+      // Local wall time in a named zone (Apple: DTSTART;TZID=America/New_York:…).
+      // Reading it as UTC put a 2 PM event at 9 AM Eastern (ICS-002).
+      const zoned = zonedWallTimeToUtc(+y, +m, +d, +h, +mi, +s, tzid)
+      if (zoned) return { iso: zoned.toISOString(), dateOnly: false }
+    }
+    return { iso: `${y}-${m}-${d}T${h}:${mi}:${s}.000Z`, dateOnly: false }
   }
   if (clean.length >= 8) {
     const y = clean.slice(0, 4)
@@ -150,6 +155,49 @@ export function parseICalDate(value: string): { iso: string; dateOnly: boolean }
   return { iso: new Date(value).toISOString(), dateOnly: false }
 }
 
+/** Offset (ms) of `timeZone` from UTC at instant `utcMs`, or null for an unknown zone. */
+function zoneOffsetMs(utcMs: number, timeZone: string): number | null {
+  let parts: Intl.DateTimeFormatPart[]
+  try {
+    parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+    }).formatToParts(new Date(utcMs))
+  } catch {
+    return null
+  }
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value)
+  const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'))
+  return asUtc - Math.floor(utcMs / 1000) * 1000
+}
+
+/**
+ * Convert a wall-clock time in an IANA zone to a UTC instant. Unknown zone
+ * names (e.g. Windows names a VTIMEZONE defines inline) return null so the
+ * caller keeps the old UTC reading rather than dropping the event.
+ */
+export function zonedWallTimeToUtc(
+  y: number, mo: number, d: number, h: number, mi: number, s: number, timeZone: string,
+): Date | null {
+  const tz = timeZone.replace(/^"|"$/g, '').trim()
+  if (!tz) return null
+  const wall = Date.UTC(y, mo - 1, d, h, mi, s)
+  const first = zoneOffsetMs(wall, tz)
+  if (first == null) return null
+  let utc = wall - first
+  // A second pass settles times near a DST change.
+  const second = zoneOffsetMs(utc, tz)
+  if (second != null && second !== first) utc = wall - second
+  return new Date(utc)
+}
+
+function tzidParam(rawProp: string): string | null {
+  const match = /;TZID=("[^"]*"|[^;:]*)/i.exec(rawProp)
+  return match ? match[1].replace(/^"|"$/g, '') : null
+}
+
 export function parseIcsText(ics: string): ParsedEvent[] {
   const events: ParsedEvent[] = []
   const unfolded = ics.replace(/\r?\n[ \t]/g, '')
@@ -157,6 +205,8 @@ export function parseIcsText(ics: string): ParsedEvent[] {
 
   let inEvent = false
   let current: Partial<ParsedEvent> = {}
+  // Calendar-wide default zone for floating times (Apple, Google set this).
+  const calendarTz = /^X-WR-TIMEZONE:(.+)$/m.exec(unfolded)?.[1]?.trim() || null
 
   for (const line of lines) {
     if (line === 'BEGIN:VEVENT') {
@@ -208,14 +258,14 @@ export function parseIcsText(ics: string): ParsedEvent[] {
         current.location = unescapeICalText(value)
         break
       case 'DTSTART': {
-        const parsed = parseICalDate(value)
+        const parsed = parseICalDate(value, tzidParam(rawProp) ?? calendarTz)
         current.start_time = parsed.iso
         // All-day when the value is date-only or the property carries VALUE=DATE.
         current.all_day = parsed.dateOnly || /VALUE=DATE/i.test(rawProp)
         break
       }
       case 'DTEND':
-        current.end_time = parseICalDate(value).iso
+        current.end_time = parseICalDate(value, tzidParam(rawProp) ?? calendarTz).iso
         break
     }
   }
@@ -263,6 +313,15 @@ export type IcsFetchResult =
   | { changed: false }
 
 /**
+ * `webcal://` is the scheme Apple Calendar (and Canvas, Outlook) hand out for
+ * a subscribable feed. It is plain HTTPS underneath; without this rewrite the
+ * SSRF guard rejects the link before it is ever fetched (ICS-001).
+ */
+export function normalizeFeedUrl(url: string): string {
+  return url.trim().replace(/^webcal:\/\//i, 'https://')
+}
+
+/**
  * Fetch a calendar feed, safely enough to do it unattended.
  *
  * Everything here beyond the original bare `fetch` exists because this now runs
@@ -283,6 +342,7 @@ export async function fetchIcsFeed(
   url: string,
   validators: { etag?: string | null; lastModified?: string | null } = {},
 ): Promise<IcsFetchResult> {
+  url = normalizeFeedUrl(url)
   const safety = validateMcpServerUrl(url, { allowLocalhost: false })
   if (!safety.ok) throw new Error('ICAL_URL_NOT_ALLOWED')
 

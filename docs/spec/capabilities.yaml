@@ -610,7 +610,12 @@ capabilities:
     current: "Name overlapping shared-calendar events, including teammates’ events, before writing and preserve the verified Schedule anyway path."
     evidence:
       - "2026-12-19 (ef7dd40f) lib/assistant/simulation/route.test.ts and lib/scheduling/commitEvent.test.ts passing, 300 targeted tests across 12 suites"
-    target_requirements: ['AST-050', 'AST-051', 'AST-052', 'AST-053', 'AST-054']
+      - "2026-12-22 AST-076: three simulation tests failed before the fix (an answer became a suggested time) and pass with it. The live model attaches the stray timing only sometimes, so production was not reproduced on demand."
+      - "2026-12-22 AST-077: app/api/assistant/confirm/route.integration.test.ts (9 of 10 new cases failed before the fix) and lib/workflows/executors.updateEvent.test.ts passing. Cause confirmed against the reported production event, saved as 11:30 PM to 12:30 AM. Not yet checked live after deploy."
+      - "2026-12-22 (b7f0bc79) AST-078: lib/workflows/actionCheckMigration.test.ts failed on main (relocate_events missing from workflow_steps_action_check; production assistant move of Post events to ScholarCal Social failed on that constraint) and passes with migration 20261222191000. Not yet applied to production."
+      - "2026-12-22 (b7f0bc79) AST-079: lib/audit/auditEventTypeCheck.test.ts failed on main with 29 written event types missing from audit_events_event_type_check (production API warned \"Audit write failed\" on each of 22 event moves) and passes with migration 20261222191100. Not yet applied to production."
+      - "2026-12-22 (131d623a) AST-080: lib/workflows/executors.relocateEvents.test.ts (3 cases) failed before the fix and passes with it. Reproduced in production: relocate_events for one event id answered \"No events matched that\" for an owner with 1,481 events. Not yet checked live after deploy."
+    target_requirements: ['AST-050', 'AST-051', 'AST-052', 'AST-053', 'AST-054', 'AST-076', 'AST-077', 'AST-078', 'AST-079', 'AST-080']
 
   - id: "assistant.conflict_override"
     area: "assistant"
@@ -1171,9 +1176,23 @@ capabilities:
     status: "partial"
     confidence: "medium"
     current: "Server-verified wallet login and linking on web and Electron. Migration, extension-wallet smoke tests and iPhone decision pending."
-    target_requirements: ["WAL-001","WAL-002"]
+    target_requirements: ["WAL-001","WAL-002","WAL-003"]
     evidence:
       - "lib/auth/walletChallenge.test.ts, walletAccounts.test.ts and app/api/auth/crypto/route.test.ts passed 2026-12-19 at 8ede5911"
+
+  - id: "auth.sign_in_methods"
+    area: "trust"
+    status: "partial"
+    confidence: "medium"
+    current: >-
+      Settings connects and disconnects GitHub, Google, Microsoft and Apple logins on one account,
+      and the intro points people who already have an account back to it. Needs manual linking
+      enabled in Supabase Auth; until then Connect says it is not turned on.
+    target_requirements: ["SEC-016"]
+    evidence:
+      - "lib/auth/signInMethods.test.ts, app/auth/callback/route.test.ts and src/components/settings/SignInMethods.test.tsx TC-SEC-016-01..10 (passing 2026-12-22 at commit b97169d3)"
+      - "Local Next.js with a stand-in auth server, 2026-12-22 at b97169d3: connect, disconnect, login already taken, linking turned off, and new-account removal."
+    release_gate: "TODO ACC-SEC-016b (manual): enable manual linking in production and sign in with a connected GitHub login on web and iPhone."
 
   - id: "auth.github_sign_in"
     area: "trust"
@@ -1349,6 +1368,28 @@ capabilities:
       - "manual (pending): swipe on the iPhone"
     target_requirements: ["IOS-013"]
 
+  - id: "mobile.ios_bundle_build"
+    area: "experience"
+    status: "implemented"
+    confidence: "high"
+    current: >-
+      CI builds the iPhone app's web bundle on every pull request. The shared contract components
+      use relative imports, which both the web and iPhone builds resolve.
+    evidence:
+      - "npm run mobile:build failed at 1a8ea53d and passes with 462a7441 (2026-12-22, local build with the recorder plugin aliased to its source); CI step iPhone app bundle."
+    target_requirements: ["IOS-025"]
+
+  - id: "mobile.ios_native_compile"
+    area: "experience"
+    status: "implemented"
+    confidence: "high"
+    current: >-
+      Every Capacitor plugin declares pluginMethods as [CAPPluginMethod], so the iPhone app target
+      compiles in Release. Pull request CI checks the declaration but does not run Xcode.
+    evidence:
+      - "TC-IOS-027-01 passes (2026-12-22) and fails without the fix; Release simulator build on macOS 26.5.2, Xcode 26.6: BUILD SUCCEEDED, 632 tests, npm run mobile:release:check exit 0."
+    target_requirements: ["IOS-027"]
+
   - id: "mobile.ios_session_restore"
     area: "experience"
     status: "partial"
@@ -1362,7 +1403,22 @@ capabilities:
     evidence:
       - "2026-12-10: mobile/src/lib/sessionBootstrap.test.ts (TC-IOS-017-01..06), mobile/src/lib/apiSessionRecovery.test.ts (TC-IOS-018-01..04). Prod auth data: the owner's iPhone sessions 6e670530 (last refresh 2026-11-25) and 3b16caf3 (last refresh 2026-12-10 08:04Z) were never revoked (newest refresh token unrevoked, no session deleted) and were replaced by fresh sign-ins, i.e. the phone dropped a live session locally."
       - "manual (pending): reopen the TestFlight build after >1 h closed, and once in airplane mode then back online"
-    target_requirements: ["IOS-017", "IOS-018"]
+      - "2026-12-22 at commit 3cf875e2: IOS-026 and SEC-017: mobile/src/lib/signedOutPhone.test.ts (TC-IOS-026-01..04), mobile/src/lib/apiSessionRecovery.test.ts (TC-SEC-017-01), passing."
+    target_requirements: ["IOS-017", "IOS-018", "IOS-026", "SEC-017"]
+
+  - id: "privacy.ai_permission"
+    area: "experience"
+    status: "partial"
+    confidence: "medium"
+    current: >-
+      user_settings.ai_data_consent records the account's answer. lib/privacy/aiConsent.ts is the
+      one server check, used by AI routes and background work; the iPhone app asks after sign-in
+      and refuses AI requests on the device until allowed; both Settings pages change the answer.
+      TODO: apply 20261222190000_ai_data_consent.sql to production before this deploys, and
+      confirm the screen on a real iPhone in the next build.
+    evidence:
+      - "2026-12-22: lib/privacy/aiConsent.test.ts (TC-SEC-018-01..04), lib/privacy/aiBoundary.test.ts (TC-SEC-018-05..10), mobile/src/lib/aiPermission.test.ts (TC-IOS-028-01..06), lib/native/iosPrivacyManifest.test.ts (TC-IPM-01), passing; commit SHA in PR"
+    target_requirements: ["SEC-018", "IOS-028"]
 
   - id: "mobile.ios_reminder_card_extension"
     area: "experience"
@@ -1382,13 +1438,14 @@ capabilities:
     status: "partial"
     confidence: "high"
     current: >-
-      The Xcode project carries one build number (26) and version (1.0) for the app and both
-      extensions in Debug and Release, above the last App Store Connect upload (25), so an
+      The Xcode project carries one build number (28) and version (1.0) for the app and both
+      extensions in Debug and Release, above the last App Store Connect upload (27), so an
       archive needs no CURRENT_PROJECT_VERSION override. The app and NextEvent privacy manifests
       declare app-group UserDefaults (1C8F.1).
       TODO: raise HIGHEST_UPLOADED_BUILD in lib/native/iosReleaseBuild.test.ts after each accepted upload.
     evidence:
       - "2026-12-11: lib/native/iosReleaseBuild.test.ts (TC-IOS-019-01..03); commit SHA in PR"
+      - "2026-12-22: build 27 (from 4de4f931) accepted by App Store Connect; TC-IOS-019-01..03 passing with the project at 28."
     target_requirements: ["IOS-019"]
 
   - id: "mobile.ios_look_guard"
@@ -1531,6 +1588,19 @@ capabilities:
       - "docs/brand/icons/ (before/after previews)"
     target_requirements: ["BRD-ICON-001"]
 
+  - id: "brand.trademark_notice"
+    area: "experience"
+    status: "implemented"
+    confidence: "high"
+    current: >-
+      The wordmark shows a trademark sign in the site header, footer and app navbar, and the
+      marketing footer states the name and logo are our trademarks. The iPhone app, web sign-in,
+      sidebar, Chrome extension and companion each carry it too. The mark is not registered.
+    evidence:
+      - "src/components/brand/BrandLogo.test.tsx TC-BRD-TM-01 and src/components/marketing/MarketingFooter.test.tsx TC-BRD-TM-02 (passing 2026-12-22 at commit 3ed6f9ba); header and footer checked in a local browser."
+      - "src/components/brand/trademark.test.ts TC-BRD-TM-03 (passing 2026-12-22 at commit 5dba4bd5)"
+    target_requirements: ["BRD-TM-001"]
+
   - id: "marketing.light_mode_backgrounds"
     area: "experience"
     status: "implemented"
@@ -1578,7 +1648,8 @@ capabilities:
       - "supabase/migrations/20260222175000_create_audit_events.sql"
       - "supabase/migrations/20260303050000_agent_booking_negotiation.sql"
       - "app/api/assistant/schedule/route.ts"
-    target_requirements: ["SYS-002", "SYS-004", "SEC-006"]
+      - "2026-12-22 SEC-019: lib/audit/auditRowOwner.test.ts found five inserts without user_id before the fix (events create, edit, delete; schedule upload import, delete) and passes with it; TC-META-AUDIT checks the edit route. Rows still need the wider audit_events_event_type_check (AST-079) in production; commit SHA in PR"
+    target_requirements: ["SYS-002", "SYS-004", "SEC-006", "SEC-019"]
 
   - id: "mail.tasks.gmail"
     area: "mail"
@@ -2821,7 +2892,8 @@ capabilities:
       - "2026-11-23: NTF-021 stored-token check: lib/notifications/liveActivityTokenCheckMigration.test.ts (TC-NTF021-06..07). Production logged TOKEN_SAVE_FAILED 2201B for the owner's push_to_start token on build 22, so no token was ever stored and no reminder started a countdown. Confirmed on the owner's iPhone (TestFlight build 22) on 2026-11-23 after 04bf77fc: the push_to_start token registered at 15:34Z, the 15:45Z reminders started two countdowns by push, and the owner reported the Dynamic Island working."
       - "2026-11-22: NTF-022 no push on a signed-out phone: app/api/notifications/subscriptions/route.test.ts (TC-NTF022-01), mobile/src/lib/pushRegistration.test.ts (TC-NTF022-04..08). No schema change. TODO: confirm on a physical iPhone that no notification arrives after signing out (ACC-NTF-022, manual). A session that expires on its own does not release the token."
       - "2026-12-10: NTF-023 explicit sign-out and account deletion clear delivered notifications: mobile/src/lib/apiSessionRecovery.test.ts (TC-NTF-023-01..02). The owner's report of notifications while signed out was the phone showing the sign-in screen while its session and push token were still live (IOS-017); his token row (created 2026-11-19) was never released because he never signed out explicitly. TODO: manual check on a physical iPhone."
-    target_requirements: ["NTF-010", "NTF-011", "NTF-012", "NTF-014", "NTF-015", "NTF-016", "NTF-017", "NTF-018", "NTF-019", "NTF-020", "NTF-021", "NTF-022", "NTF-023"]
+      - "2026-12-22 at commit 3cf875e2: NTF-026 a phone with no session gets no alert pushes, one phone per account: mobile/src/lib/signedOutPhone.test.ts (TC-NTF-026-01..05), app/api/notifications/subscriptions/route.test.ts (TC-NTF-026-06..08), passing. TODO: physical iPhone check (ACC-NTF-026). Countdown banner tokens are not released when a session is revoked remotely."
+    target_requirements: ["NTF-010", "NTF-011", "NTF-012", "NTF-014", "NTF-015", "NTF-016", "NTF-017", "NTF-018", "NTF-019", "NTF-020", "NTF-021", "NTF-022", "NTF-023", "NTF-026"]
 
   - id: "notifications.iphone_proposal_response"
     area: "notifications"
@@ -3052,13 +3124,23 @@ capabilities:
     area: "agents"
     status: "partial"
     confidence: "medium"
-    target_requirements: ["TCT-001", "TCT-002", "TCT-003", "TCT-004", "TCT-005", "TCT-006", "TCT-007", "TCT-008", "TCT-009", "TCT-010", "TCT-011", "TCT-012", "TCT-013", "TCT-014", "TCT-015", "TCT-016", "TCT-017", "TCT-018", "TCT-019", "TCT-020"]
+    target_requirements: ["TCT-001", "TCT-002", "TCT-003", "TCT-004", "TCT-005", "TCT-006", "TCT-007", "TCT-008", "TCT-009", "TCT-010", "TCT-011", "TCT-012", "TCT-013", "TCT-014", "TCT-015", "TCT-016", "TCT-017", "TCT-018", "TCT-019", "TCT-020", "TCT-021", "TCT-022", "TCT-023", "TCT-024", "TCT-025"]
     current: >-
       Server core implemented. Directional consent, signed versions, session-only decisions,
       expiry, delivery confirmation, revocation and owner-scoped MCP routes are in source.
       Reward credits are display-only. Migration 20261220151000_task_contracts.sql is pending.
       Visible consent, iPhone key registration, notifications, claim and worker enforcement remain planned.
+      Owners can request websites from connected contacts and preview or download validated deliveries.
+      Contracts opens from its own web sidebar section (TCT-023).
+      Owners can request 3D prints with a browser-side model check (TCT-024). No file storage or printer control.
+      Printer owners can list stocked materials and send a signed quote (TCT-025). No payment is taken.
+      TODO: migration 20261221215000_print_profiles.sql needs the owner's OK before it is applied to production.
     evidence:
+      - "2026-12-21 on hermes/print-quotes (e1a29d1fdb2b1e2ebc8fc3859c3730756f8a91b9): lib/contracts/quote.test.tsx (TCT-025) passed. supabase/tests/print_profiles.sql passed on a disposable Postgres 17 with the repository migrations. Local Chrome with fake contacts covered materials, request, quote and acceptance. See docs/spec/evidence/print-quotes/."
+      - "2026-12-21 on hermes/print-contracts (badedec9ab02f14807fec1d67d538e76cd77d7c8): lib/contracts/print.test.tsx (TCT-024) passed. Local Chrome with fake contacts covered request, file check and acceptance. See docs/spec/evidence/print-contracts/."
+      - "2026-12-21 on hermes/contracts-sidebar (b952002698acb18ff163d8134bb04cf132a7cfc6): src/components/contracts/ContractsNav.test.tsx (TCT-023) passed. Local Chrome with fake data checked the section, both shortcuts and the closed-sidebar button. See docs/spec/evidence/contracts-sidebar/."
+      - "2026-12-21 at aaa3fcc2535dd1bdb5fff2ec6155eab837fb20e6: app/api/contracts/route.test.ts (TCT-021 retry and consent) and lib/contracts/site.test.tsx (TCT-022 isolation and fallback) passed in the 87-test contract run."
+      - "Local Chrome with fake data verified identical retry payloads and preview/download bytes. See docs/spec/evidence/website-contracts/."
       - "2026-12-14: lib/contracts/contracts.test.ts, app/api/contracts/route.test.ts, companion/mcp-bridge.test.ts and packages/scholarcal-mcp-tools/src/index.test.ts passed locally."
       - "supabase/tests/task_contracts.sql parsed only. Database execution pending."
 
@@ -3145,22 +3227,25 @@ capabilities:
       - "2026-11-21: messages between machines: lib/devices/messages.test.ts (TC-DEV-027-01..03, TC-DEV-028-01/02, TC-DEV-029-01), companion/messages.test.ts (TC-DEV-031-01..08), app/api/devices/messages/route.test.ts (TC-DEV-027-API-01/02, TC-DEV-030-API-01), packages/scholarcal-mcp-tools/src/index.test.ts (TC-DEV-030-MCP-01), lib/devices/devicesMigration.test.ts (TC-DEV-MIG-02, TC-DEV-027-SRC-01); device, companion, MCP and doc suites 63 files / 425 tests passing (commit ddece12b)."
       - "2026-11-22: jobs as readable chats: companion/messages.test.ts (TC-DEV-038-01..05); companion suite 31 files / 189 tests passing locally; claude -p --session-id run for real in the build container."
       - "2026-11-22: admin steps: companion/admin-steps.test.ts (TC-DEV-040-01..11) and lib/approvals/approvals.test.ts (TC-DEV-040-API-01) passing locally; real sudo (-A -k with the password helper, piped input, a no-password command) checked by hand on Linux with a throwaway account."
+      - "2026-12-22: Windows search path named Path: companion/message-model.test.ts (TC-DEV-031-09..11), 21 tests passing; the real AgentRunner started codex-cli 0.177.3 (--version) on Windows with Path and with PATH; not yet checked in an installed desktop build (commit 4616b2ca)."
   - id: "support.agent_tickets"
     area: "support"
     status: "partial"
     confidence: "low"
-    target_requirements: ["TKT-001", "TKT-002", "TKT-003"]
+    target_requirements: ["TKT-001", "TKT-002", "TKT-003", "TKT-005"]
     current: >-
       Help and Settings share reports, ticket history and an owner-only queue. Worker tools
       post replies and classify privately. TODO ACC-TKT-001..003-M before marking implemented.
+      TODO TKT-005: confirm a live ticket gets a private draft from OpenAI.
     evidence:
       - "2026-12-16 b505a8b2: lib/support/{support,flow}.test.ts, middleware.publicPaths.test.ts, packages/scholarcal-mcp-tools/src/index.test.ts, app/api/mcp/route.test.ts and lib/notifications/inApp.test.ts passed (78 tests)."
       - "2026-12-16 b505a8b2: Next dev /help at 1440x900 and 390x844 with local PostgREST and Storage fixtures passed create, attachment, agent reply, reload, visitor reply and close. Parsed SQL and PL/pgSQL and checked notification fields against the baseline. Migration unapplied."
+      - "2026-12-23: sorting and drafts moved to OpenAI (TKT-005): lib/support/flow.test.ts and lib/marketing/triage.test.ts passing with the provider mocked. Not yet checked against the live model."
   - id: "marketing.product_chat"
     area: "support"
     status: "partial"
     confidence: "low"
-    target_requirements: ["MKT-001", "MKT-002", "MKT-003", "MKT-004"]
+    target_requirements: ["MKT-001", "MKT-002", "MKT-003", "MKT-004", "MKT-006", "MKT-007"]
     current: >-
       Service-only product index, public chat, owner and hosted escalation, ticket recovery.
       TODO verify model and device handling, real lease contention, fallback and cold latency.
@@ -3168,6 +3253,9 @@ capabilities:
       - "2026-12-16 1bd317bf: 177 tests passed across lib/marketing, lib/knowledge, lib/support, MCP registry and route suites. Includes product isolation, citation, single query, red team and static lease contracts."
       - "2026-12-16 1bd317bf: lint passed and tsc baseline unchanged at 478. Local Next dev with chat fixture passed closed, open, starter and reopen checks at 1440x900 and 390x844. SQL and PL/pgSQL parsed only."
       - "2026-12-16 c0efa1b6: 194 tests passed in 21 suites. lib/marketing/{transport,routes,agent}.test.ts covered streamed citation boundaries, simulated competing claims, stale tokens, guest isolation, checkout proposals and deferred notification. The SQL row lock was checked statically. No live credentials or migration application."
+      - "2026-12-22: starter questions answer without a search or model call (MKT-006): lib/marketing/starterAnswers.test.ts (12 tests), with lib/marketing and lib/support 109 tests passing. Local phone-size check of the chat. Production has not yet logged a successful model answer for typed questions (site_usage is empty)."
+      - "2026-12-23: chat moved to OpenAI (MKT-007): lib/marketing, lib/support and lib/privacy 130 tests passing, with the provider mocked."
+      - "2026-12-23 5c2d8969: on scholarcal.com a labelled typed question got a cited gpt-6-luna answer in 2.4 s, stored one site_usage row (1,276 tokens) and opened no ticket (MKT-007)."
 
 
 
@@ -3189,6 +3277,16 @@ capabilities:
       verification through signed companion reports.
     evidence: []
 
+  - id: "developer.terminal"
+    area: "developer"
+    status: "planned"
+    target_requirements: ["TRM-001", "TRM-002", "TRM-003", "TRM-004", "TRM-005", "TRM-006", "TRM-007", "TRM-008", "TRM-009", "TRM-010", "TRM-011"]
+    current: >-
+      Plan only, in docs/spec/terminal.md. TODO: build the scholar command, generated clients and
+      installer. The install docs are corrected (TRM-010).
+    evidence:
+      - "2026-12-22: npm has @scholarcal/mcp and no @scholarcal/sdk or @scholarcal/agent-sdk. TRM-010 tests pass."
+
   - id: "devices.agent_account_routing"
     area: "agents"
     status: "planned"
@@ -3202,7 +3300,7 @@ capabilities:
     area: "marketing"
     status: "implemented"
     confidence: "high"
-    target_requirements: ["SEO-001", "SEO-002", "SEO-003", "SEO-004", "SEO-005", "SEO-006", "SEO-007"]
+    target_requirements: ["SEO-001", "SEO-002", "SEO-003", "SEO-004", "SEO-005", "SEO-006", "SEO-007", "SEO-009", "SEO-010", "SEO-012", "MKT-008"]
     current: >-
       Home alternates agent and personal scheduling introductions, keeping the first
       static for reduced motion. Both lead to the same agent and scheduling links.
@@ -3210,11 +3308,14 @@ capabilities:
       machines. Task contracts appear only as one roadmap line on /agents.
       Discovery files and both card names work signed out. Indexing by external
       search and answer engines remains outside this verification.
+      Desktop navigation, the mobile menu, home hero and footer share one Discord invite.
     evidence:
+      - "2026-12-23 at 1d55ca12d9d3019b468a46d0aae319f093db2a3e: MKT-008 passed lib/marketing/community.test.ts (5 tests) in a 136-test marketing run. Local Chrome verified link targets, new-tab protections and clickability at 1440, 1280 and 390 px. Screenshots in docs/evidence/discord."
       - "2026-12-15 at 4d0011c5f2e3eaafa6937d6a1e1d594ad92da100: lib/marketing/storefront.test.tsx, lib/marketing/discovery.test.ts, middleware.publicPaths.test.ts and src/components/marketing/oauthVerification.test.tsx passed in the 76-test targeted run."
       - "2026-12-15 at 4d0011c5: local Next.js curl returned 200 with text, XML, JSON and HTML as appropriate. Both A2A cards matched byte for byte. Reviewed home, A2A and /agents screenshots at 1440x900 and 390x844."
       - "2026-12-16: per-page canonicals, public /help, live Chrome Web Store link, one tagline, hero sub-line + Connect it link and Plan/Remember/Delegate pillars: lib/marketing/frontDoor.test.tsx, MarketingFooter.test.tsx and storefront.test.tsx passing in the 78-test targeted run."
       - "2026-12-17 on 33d2940b + SEO-007 changes: lib/marketing/frontDoor.test.tsx and src/components/marketing/oauthVerification.test.tsx passed in the 79-test run. Chromium verified both pairs, the return to the first and stable links at 1440 and 390 px, plus static reduced motion at 390 px."
+      - "2026-12-22: SEO-009: src/components/marketing/InstallCommands.test.tsx passed in the 118-test marketing run. npm serves @scholarcal/mcp 0.2.0 and scholar-coordination 0.1.0. Home, /download and /agents viewed at 1280x900 and 375x812."
 
   - id: "marketing.blog"
     area: "marketing"
@@ -3229,3 +3330,66 @@ capabilities:
       yet applied to production, so the pages show no posts until it is.
     evidence:
       - "2026-12-17 on branch hermes/blog: lib/blog/blog.test.ts, middleware.publicPaths.test.ts, MarketingFooter.test.tsx, frontDoor.test.tsx and discovery.test.ts passing; supabase/tests/blog_posts.sql passed on the restored baseline (PGlite) and failed with a permissive policy."
+
+  - id: "marketing.learn"
+    area: "marketing"
+    status: "implemented"
+    target_requirements: ["LRN-001", "LRN-002", "LRN-003", "LRN-004", "LRN-005", "LRN-006", "LRN-007"]
+    current: >-
+      /learn has 17 articles and guides with search, a format filter, recorded voice
+      summaries with transcripts, article metadata and structured data. Every
+      lesson has its own cover, and guides show app screens with invented data. Search goals are in docs/spec/learn.md;
+      search results have not been measured yet.
+    evidence:
+      - "2026-12-22 on branch hermes/learn-section: lib/learn/learn.test.tsx, lib/marketing/frontDoor.test.tsx, middleware.publicPaths.test.ts and lib/blog/blog.test.ts passing. LRN-006 cases added in PR 199. Each recording was transcribed and matched its script."
+      - "2026-12-22 on branch hermes/learn-player: lib/learn/playlist.test.tsx passing. Playing, moving on, seeking, dragging, arrow keys and changing pages checked in a browser."
+
+  - id: "messaging.private_chat"
+    area: "messaging"
+    status: "planned"
+    target_requirements: ["CHT-001", "CHT-002", "CHT-003", "CHT-004", "CHT-005", "CHT-006", "CHT-007", "CHT-008", "CHT-009", "CHT-010", "CHT-011", "CHT-012", "CHT-013", "CHT-014", "CHT-015"]
+    current: >-
+      TODO finish phase 0 of private-chat.md (iPhone and locked-screen alert), then
+      decide on the encryption library. The relay half passed locally on
+      2026-12-21 with test identities. No product code is built.
+    evidence: []
+
+  - id: "shared_calendars.organizations"
+    area: "shared_calendars"
+    status: "partial"
+    target_requirements: ["ORG-001", "ORG-002", "ORG-003", "ORG-004", "ORG-005", "ORG-006", "ORG-007", "ORG-008", "ORG-009", "ORG-010", "ORG-011", "ORG-012", "ORG-013", "ORG-014", "ORG-015", "ORG-016"]
+    current: >-
+      Spec and schema (docs/spec/organizations.md). Organizations core (create, members,
+      transactional email invitations, expiry, resend, revoke, Read-only access, roles, organization calendars),
+      event assignments, work status hand-off with ready-for-review notices, the
+      assigner move notice, note sharing with one or many people, organization tags on
+      notes and meetings, event writeups, shared notes in knowledge search, their REST/MCP
+      tools and the Settings, event-detail, notes and meetings UI are built.
+    evidence:
+      - "ORG-012..016: lib/organizations/invitations.test.ts, lib/notifications/dispatchWorker.test.ts, supabase/tests/organizations.sql (local PGlite)"
+      - "ORG-002/003/010/011 (organizations core) 2026-12-22 at 1323c5da: 195 Vitest cases passed across lib/organizations/core.test.ts, coreUi.test.ts, coreDocs.test.ts, app/api/organizations/route.test.ts, app/api/public/v1/organizations/route.test.ts, app/api/calendars/organizationCalendars.test.ts, lib/notifications/dispatchWorker.test.ts, mobile/src/lib/deepLinks.test.ts, packages/scholarcal-mcp-tools and app/publicOpenApiCoverage.test.ts"
+      - "2026-12-22 on hermes/org-assign: lib/organizations/assignments.test.ts (14), work.test.ts (8), assignmentsMoveNotice.test.ts (6), assignmentsNotifications.test.ts (3), assignmentsView.test.ts (5) passed"
+      - "2026-12-22 on hermes/org-assign: app/api/public/v1/assignments/route.test.ts (4) and app/api/events/[id]/assignments/route.test.ts (3) passed"
+      - "2026-12-22 on hermes/org-assign: packages/scholarcal-mcp-tools/src/index.test.ts TC-ORG-010-15..17 and app/publicOpenApiCoverage.test.ts passed (assign_event, list_assignments, set_event_work_status)"
+      - "ORG-007: lib/notes/sharing.test.ts, app/api/notes/sharing.routes.test.ts (passing 2026-12-22, 365cd80a)"
+      - "ORG-007 D10: lib/knowledge/sharedNotes.test.ts and supabase/tests/note_sharing.sql on PGlite (passing 2026-12-22, 365cd80a)"
+      - "ORG-008/009: app/api/notes/sharing.routes.test.ts, lib/notes/sharing.test.ts (passing 2026-12-22, 365cd80a)"
+      - "ORG-010 notes part: packages/scholarcal-mcp-tools/src/index.test.ts TC-ORG-007-MCP-01, app/publicOpenApiCoverage.test.ts (passing 2026-12-22, 365cd80a)"
+      - "ORG-011 notes part: src/components/notes/noteSharingUi.test.tsx (passing 2026-12-22, 365cd80a)"
+
+  - id: "marketing.newsletter"
+    area: "marketing"
+    status: "implemented"
+    target_requirements: ["NEWS-001", "NEWS-002"]
+    current: >-
+      Flexible issues with approval bound to slug, content, mode and refreshed audience.
+      Global suppression and single-attempt delivery per issue and address.
+      From defaults to hello@send.scholarcal.com with a two-domain allowlist and fixed Zoho Reply-To.
+      First-name greetings use a literal approval token and named and fallback previews.
+      Production requires the newsletter ledger migration and approved postal address.
+    evidence:
+      - "2026-12-23, 03a21b14: newsletter.test.ts covers name validation, escaping, fallback and template hashing. All 62 campaign tests, focused strict TypeScript, ESLint and three fixture prepare checks passed."
+      - "2026-12-23, ad9ff207: newsletter.test.ts verifies escaped HTML paragraphs and line breaks with unchanged plain text. All 47 campaign tests, focused strict TypeScript and ESLint passed."
+      - "2026-12-23, 9fa9d533: newsletter.test.ts covers sender defaults, overrides, rejection before claim and header hashing. Campaign suites passed (45 tests). Strict focused TypeScript and ESLint passed. No live delivery."
+      - "2026-12-23, 05be2b5a: issue.test.ts, newsletter.test.ts and campaign suites passed (35 tests). Strict focused TypeScript and ESLint passed. SQL and live delivery untested."
+      - "2026-12-23, 52977f5c: lib/campaigns/newsletter/newsletter.test.ts and campaign suites passed (15 tests). Local fixture dry run and browser previews verified. SQL and live delivery untested."

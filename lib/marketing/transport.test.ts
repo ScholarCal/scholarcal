@@ -4,7 +4,7 @@ import { Threads, type Thread } from './threads'
 import { readFileSync } from 'node:fs'
 const data = (value: unknown) => 'data: ' + JSON.stringify(value) + '\n\n'
 const delta = (text: string) =>
-  data({ type: 'content_block_delta', delta: { type: 'text_delta', text } })
+  data({ choices: [{ delta: { content: text } }] })
 it('MKT-001 streams only complete cited sentences before provider completion', async () => {
   const parts: string[] = []
   const signal = Promise.withResolvers<void>()
@@ -21,7 +21,7 @@ it('MKT-001 streams only complete cited sentences before provider completion', a
   )
   await write.write(
     enc.encode(
-      data({ type: 'message_start', message: { usage: { input_tokens: 100 } } }) +
+      data({ choices: [{ delta: { role: 'assistant', content: '' } }] }) +
         delta('Calendars sync [M'),
     ),
   )
@@ -32,13 +32,18 @@ it('MKT-001 streams only complete cited sentences before provider completion', a
   await write.write(
     enc.encode(
       delta('My key is sk-' + 'abcdefghijk [M1]. ') +
-        data({ type: 'message_delta', usage: { output_tokens: 40 } }) +
-        data({ type: 'message_stop' }),
+        data({ choices: [], usage: { prompt_tokens: 100, completion_tokens: 40 } }) +
+        'data: [DONE]\n\n',
     ),
   )
   await write.close()
-  expect((await result).usage.output_tokens).toBe(40)
+  expect((await result).usage?.completion_tokens).toBe(40)
   expect(parts).toHaveLength(1)
+})
+it('MKT-001 rejects a stream that ends early or reports an error', async () => {
+  const run = (body: string) => streamAnswer(new Response(body), [], () => undefined)
+  await expect(run(delta('Calendars'))).rejects.toThrow('Incomplete')
+  await expect(run(data({ error: { type: 'server_error' } }))).rejects.toThrow('failed')
 })
 it('MKT-003 loads ticket replies only for the original browser, including after a follow-up', async () => {
   const store = new Threads({} as ConstructorParameters<typeof Threads>[0])

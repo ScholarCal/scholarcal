@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { Wallet } from 'ethers'
-import { POST } from './route'
+import { OPTIONS, POST } from './route'
 
 let owner = 'member'
 let secret = ''
@@ -143,4 +143,27 @@ it('rejects foreign origins, stale tickets and changed link sessions', async () 
   records.wallet_challenges[0].expires = '2000'
   expect((await post(expired)).status).toBe(401)
   expect(records.wallet_accounts).toHaveLength(0)
+})
+
+const app = 'capacitor://localhost'
+it('TC-WAL-003-01: the iPhone app signs in with the secret it holds, never a cookie or a link', async () => {
+  const preflight = await OPTIONS(new Request(origin + '/api/auth/crypto', { method: 'OPTIONS', headers: { origin: app } }))
+  expect(preflight.headers.get('access-control-allow-origin')).toBe(app)
+  expect((await OPTIONS(new Request(origin + '/api/auth/crypto', { method: 'OPTIONS', headers: { origin: 'https://example.org' } }))).headers.get('access-control-allow-origin')).toBeNull()
+  records.wallet_accounts.push({ id: 'w1', user_id: 'member', chain: 'ethereum', wallet_address: wallet.address.toLowerCase() })
+  const begun = await post({ action: 'begin', chain: 'ethereum', link: false }, app)
+  expect(begun.headers.get('access-control-allow-origin')).toBe(app)
+  const { ticket, secret: held } = await begun.json()
+  expect(held).toMatch(/^[0-9a-f-]{36}$/)
+  const { message } = await (await post({ action: 'challenge', address: wallet.address, chainId: 1, ticket }, app)).json()
+  const { receipt } = await (await post({ action: 'verify', ticket, message, signature: await wallet.signMessage(message) }, app)).json()
+  secret = 'cookie-is-ignored'
+  expect((await post({ action: 'finish', ticket, receipt }, app)).status).toBe(401)
+  expect((await post({ action: 'finish', ticket, receipt, secret: crypto.randomUUID() }, app)).status).toBe(401)
+  expect(await (await post({ action: 'finish', ticket, receipt, secret: held }, app)).json()).toEqual({ token_hash: 'otp' })
+  expect((await post({ action: 'finish', ticket, receipt, secret: held }, app)).status).toBe(401)
+  expect((await post({ action: 'begin', chain: 'solana', link: true }, app)).status).toBe(401)
+  expect((await post({ action: 'unlink', id: crypto.randomUUID() }, app)).status).toBe(401)
+  // A web page still gets no secret in the body.
+  expect(await (await post({ action: 'begin', chain: 'solana', link: false })).json()).not.toHaveProperty('secret')
 })

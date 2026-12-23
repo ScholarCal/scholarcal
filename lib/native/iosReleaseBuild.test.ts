@@ -18,9 +18,9 @@ const read = (...parts: string[]) => readFileSync(join(ROOT, ...parts), 'utf8')
 const project = () => read('ios', 'App', 'App.xcodeproj', 'project.pbxproj')
 
 // Highest build number uploaded to App Store Connect for version 1.0
-// (~/scholarcal/.archives/ScholarCal-25.xcarchive, uploaded 2026-11-21).
+// (~/scholarcal/.archives/ScholarCal-27.xcarchive, from 4de4f931, uploaded 2026-12-22).
 // Raise this after every accepted upload.
-const HIGHEST_UPLOADED_BUILD = 25
+const HIGHEST_UPLOADED_BUILD = 27
 
 describe('iOS release build numbers and privacy manifests (IOS-019)', () => {
   it('TC-IOS-019-01: the app and both extensions share one build number and one version in every configuration', () => {
@@ -58,5 +58,21 @@ describe('iOS release build numbers and privacy manifests (IOS-019)', () => {
     expect(resourcesId).toBeTruthy()
     const phase = new RegExp(`${resourcesId} /\\* Resources \\*/ = \\{[\\s\\S]*?files = \\(([\\s\\S]*?)\\);`).exec(pbx)?.[1] ?? ''
     expect(phase).toContain('PrivacyInfo.xcprivacy in Resources')
+  })
+})
+
+describe('Capacitor plugin method lists (IOS-027)', () => {
+  it('TC-IOS-027-01: every pluginMethods list states its type, so Swift does not infer optionals and break the build', () => {
+    const plugins = [
+      ['ios', 'App', 'App', 'NextEventPlugin.swift'],
+      ['mobile', 'plugins', 'meeting-recorder', 'ios', 'Sources', 'ScholarCalMeetingRecorderPlugin', 'ScholarCalMeetingRecorderPlugin.swift'],
+      ['mobile', 'plugins', 'storekit', 'ios', 'Sources', 'ScholarCalStoreKitPlugin', 'ScholarCalStoreKitPlugin.swift'],
+      ['mobile', 'plugins', 'tabbar', 'ios', 'Sources', 'ScholarCalTabBarPlugin', 'ScholarCalTabBarPlugin.swift'],
+    ]
+    for (const file of plugins) {
+      const lists = read(...file).match(/let pluginMethods.*/g) ?? []
+      expect(lists.length, file.join('/')).toBeGreaterThan(0)
+      for (const list of lists) expect(list, file.join('/')).toContain('let pluginMethods: [CAPPluginMethod] =')
+    }
   })
 })

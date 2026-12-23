@@ -1,3 +1,6 @@
+import { deliverSurface, surfaceKey } from '../../supabase/functions/_shared/iosSurface'
+import { countdownStarter } from '../../supabase/functions/_shared/liveActivityDispatch'
+import { deliverApnsLiveActivity } from './deliverMobilePush'
 import { deliverPushSubscription, retirePushSubscription, type StoredPushSubscription } from '@/lib/notifications/dispatchPush'
 import { summarizePushFanout } from '../../supabase/functions/_shared/pushTokenErrors'
 import { DUPLICATE_REMINDER_CODE, findDuplicateReminderTwin } from '../../supabase/functions/_shared/reminderTwins'
@@ -25,6 +28,10 @@ export type ClaimedNotificationJob = {
     | 'calendar_invitation'
     | 'agent_message'
     | 'study_card'
+    // ORG-004/005/006: payload.event_id opens the event, like reminders.
+    | 'organization'
+    | 'event_assignment'
+    | 'event_work_item'
   channel: 'in_app' | 'push' | 'web_push' | 'email' | 'sms'
   title: string
   body: string
@@ -97,7 +104,7 @@ async function pushOutcome(
 ): Promise<DeliveryOutcome> {
   const { data: subscriptions, error } = await db
     .from('notification_subscriptions')
-    .select('channel,provider,endpoint,p256dh,auth')
+    .select('channel,provider,endpoint,p256dh,auth,installation_id')
     .eq('user_id', job.user_id)
     .eq('enabled', true)
     .limit(20)
@@ -125,7 +132,8 @@ async function pushOutcome(
 
   const results: Awaited<ReturnType<typeof deliverPushSubscription>>[] = []
   for (const subscription of subscriptions) {
-    const result = await deliver(subscription as StoredPushSubscription, {
+    const key = surfaceKey(job.id, job.payload)
+    const result = await deliverSurface(db, job.user_id, subscription, key, () => deliver(subscription as StoredPushSubscription, {
       title: job.title,
       body: job.body,
       data: {
@@ -133,7 +141,7 @@ async function pushOutcome(
         notification_job_id: job.id,
         expires_at: job.expires_at,
       },
-    })
+    }), countdownStarter(db, deliverApnsLiveActivity, job, Date.now(), key))
     if (result.disable_subscription) {
       await retirePushSubscription(db, job.user_id, subscription as StoredPushSubscription, result.error_code)
     }

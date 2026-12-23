@@ -1,5 +1,5 @@
 /**
- * DEV-043: an agent's approval request also starts a Live Activity on the
+ * DEV-043: an agent's approval request can start a Live Activity on the
  * owner's iPhones (iOS 17.2+), so Approve and Decline are in view on the Lock
  * Screen and in the Dynamic Island without a long press. It reuses the
  * countdown banner's ActivityKit type and push-to-start token (NTF-017/021):
@@ -60,25 +60,6 @@ type Db = { from(table: string): any }
 
 async function retire(db: Db, userId: string, token: string) {
   await db.from('live_activity_tokens').update({ enabled: false }).eq('user_id', userId).eq('token', token)
-}
-
-/** Starts the request's activity on every iPhone with a push-to-start token. Never throws. */
-export async function startApprovalActivity(db: Db, send: LiveActivitySender, userId: string, approval: PublicApproval, now: number): Promise<number> {
-  try {
-    const { data, error } = await db.from('live_activity_tokens').select('token')
-      .eq('user_id', userId).eq('kind', 'push_to_start').eq('enabled', true).limit(10)
-    if (error) return 0
-    const payload = approvalActivityStartPayload(approval, now)
-    let started = 0
-    for (const { token } of (data ?? []) as Array<{ token: string }>) {
-      const result = await send(token, payload, Date.parse(approval.expires_at))
-      if (result.ok) started++
-      else if (result.retireToken) await retire(db, userId, token)
-    }
-    return started
-  } catch {
-    return 0
-  }
 }
 
 /** Ends the request's activity on every iPhone that reported its update token. Never throws. */

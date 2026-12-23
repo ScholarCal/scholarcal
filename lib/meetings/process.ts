@@ -10,6 +10,7 @@ import { processMeetingActionItems, createFollowUpEvents, type ActionItem } from
 import { attachMeetingToNote, loadMeetingArtifacts } from './meetingNote'
 import { processMeetingRecommendations } from './recommendations'
 import { processMeetingSummary } from './summary'
+import { isAiAllowed } from '@/lib/privacy/aiConsent'
 import { refreshKnowledgeIndexInBackground } from '@/lib/knowledge/hooks'
 import { transcribeAudio } from './transcribe'
 import {
@@ -114,6 +115,14 @@ async function meetingHeadline(db: any, userId: string, meetingId: string): Prom
   }
 }
 
+/** Work that will not run must read as finished, never as an endless spinner. */
+async function settleSkippedArtifacts(db: any, userId: string, meetingId: string): Promise<void> {
+  for (const column of ['summary_status', 'recommendations_status']) {
+    await db.from('meeting_sessions').update({ [column]: 'failed' })
+      .eq('id', meetingId).eq('user_id', userId).in(column, ['pending', 'processing'])
+  }
+}
+
 export async function processMeetingArtifacts({
   db,
   meetingId,
@@ -125,9 +134,12 @@ export async function processMeetingArtifacts({
   userId: string
   options?: ProcessMeetingArtifactsOptions
 }): Promise<ProcessMeetingArtifactsResult> {
-  const generateSummary = options?.generate_summary ?? true
-  const generateRecommendations = options?.generate_recommendations ?? true
-  const extractActionItems = options?.extract_action_items ?? true
+  // SEC-018: a meeting that ends after its owner turned AI off keeps its
+  // transcript but gets no AI-written artifacts.
+  const aiAllowed = await isAiAllowed(userId)
+  const generateSummary = aiAllowed && (options?.generate_summary ?? true)
+  const generateRecommendations = aiAllowed && (options?.generate_recommendations ?? true)
+  const extractActionItems = aiAllowed && (options?.extract_action_items ?? true)
   const createFollowUps = options?.create_follow_up_events ?? false
   const style = options?.style ?? 'briefing'
 
@@ -143,6 +155,8 @@ export async function processMeetingArtifacts({
   if (!meeting.usage_reservation_id && meeting.recording_quota_exempt_reason !== 'note_import') {
     throw new Error('MEETING_RECORDED_QUOTA_REQUIRED')
   }
+
+  if (!aiAllowed) await settleSkippedArtifacts(db, userId, meetingId)
 
   let processedArtifact = false
   let cachedArtifact = false
@@ -164,7 +178,7 @@ export async function processMeetingArtifacts({
   // reintroducing an unmetered transcription retry.
   const audioBuffer = options?.audioBuffer
   const audioFilename = options?.audioFilename
-  if (audioBuffer && audioFilename) {
+  if (aiAllowed && audioBuffer && audioFilename) {
     const transcription = await executeArtifact({
       db,
       meetingId,

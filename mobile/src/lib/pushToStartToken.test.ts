@@ -14,6 +14,7 @@ vi.mock('@capacitor/core', () => ({
   }),
 }))
 
+import { pushSubscriptionPayload } from './pushRegistration'
 import { registerLiveActivityTokens } from './liveCountdown'
 import { forgetNativeTokensForTest } from './liveActivityTokens'
 
@@ -57,6 +58,21 @@ describe('push-to-start token registration (NTF-021)', () => {
     native.listeners.get('pushToStartToken')?.({ token: 'AB'.repeat(32) })
     native.listeners.get('pushToStartToken')?.({ token: 'AB'.repeat(32) })
     expect(post).toHaveBeenCalledExactlyOnceWith('/api/notifications/live-activity', { kind: 'push_to_start', token: 'ab'.repeat(32) })
+    stop()
+  })
+
+  it('TC-NTF021-08: both iOS token families share one installation across rotations', async () => {
+    stubPage()
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) })
+    const post = vi.fn(async () => ({}))
+    const stop = await registerLiveActivityTokens(post)
+    native.listeners.get('pushToStartToken')?.({ token: 'ab'.repeat(32) })
+    const id = [...storage.values()][0]
+    expect(id).toBeTruthy()
+    expect(post).toHaveBeenCalledWith('/api/notifications/live-activity', expect.objectContaining({ installation_id: id }))
+    for (const token of ['old', 'new']) expect(pushSubscriptionPayload('ios', token)).toHaveProperty('installation_id', id)
+    expect(pushSubscriptionPayload('android', 'token')).not.toHaveProperty('installation_id')
     stop()
   })
 

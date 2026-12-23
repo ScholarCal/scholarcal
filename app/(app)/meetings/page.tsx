@@ -15,6 +15,7 @@
 
 import { CreditHint } from '@/components/credits/Credits'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MeetingOrganizationControls, useTaggableOrganizations } from '@/components/meetings/MeetingOrganizationControls'
 import Link from 'next/link'
 import { Mic, NotebookPen, Square, Pause, Play, Youtube } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -42,6 +43,8 @@ type MeetingListItem = {
   title: string
   status: string
   started_at: string
+  /** ORG-008: organization tag (files the meeting; shares nothing). */
+  organization_id?: string | null
 }
 
 type MeetingDetailResponse = {
@@ -84,6 +87,9 @@ export default function MeetingsPage() {
   const [meetingsPage, setMeetingsPage] = useState(1)
   const [meetingsLoadingMore, setMeetingsLoadingMore] = useState(false)
   const [hideFailedMeetings, setHideFailedMeetings] = useState(false)
+  // ORG-008: list only meetings tagged with one organization.
+  const [organizationFilter, setOrganizationFilter] = useState<string | null>(null)
+  const taggableOrganizations = useTaggableOrganizations()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [details, setDetails] = useState<Record<string, MeetingViewData>>({})
   const detailsRef = useRef(details)
@@ -145,7 +151,7 @@ export default function MeetingsPage() {
 
   const loadMeetings = useCallback(async (page = 1) => {
     if (!meetingsEnabled) return
-    const res = await fetch(`/api/meetings?${buildMeetingsQuery({ limit: 20, page, hideFailed: hideFailedMeetings })}`, { credentials: 'include' })
+    const res = await fetch(`/api/meetings?${buildMeetingsQuery({ limit: 20, page, hideFailed: hideFailedMeetings, organizationId: organizationFilter })}`, { credentials: 'include' })
     if (!res.ok) throw new Error('Could not load meetings')
     const body = await res.json() as { data?: MeetingListItem[]; count?: number | null }
     const rows = body.data ?? []
@@ -157,7 +163,7 @@ export default function MeetingsPage() {
     setMeetingsTotalCount(typeof body.count === 'number' ? body.count : null)
     setMeetingsPage(page)
     if (page === 1 && rows[0]?.id) setSelectedId((current) => current ?? rows[0].id)
-  }, [hideFailedMeetings])
+  }, [hideFailedMeetings, organizationFilter])
 
   // A pasted YouTube link turns the primary button into Summarize (MTG-020).
   const [billingTier, setBillingTier] = useState<string | null>(null)
@@ -646,6 +652,20 @@ export default function MeetingsPage() {
           {isRecording && activeMeetingId && (
             <LiveTranscriptPanel key={activeMeetingId} meetingId={activeMeetingId} isRecording={isRecording} />
           )}
+
+          <MeetingOrganizationControls
+            organizations={taggableOrganizations}
+            filter={organizationFilter}
+            onFilterChange={(next) => {
+              setOrganizationFilter(next)
+              setSelectedId(null)
+              setDetails({})
+              setMeetingsPage(1)
+            }}
+            meetingId={selectedId}
+            meetingOrganizationId={sessions.find((session) => session.id === selectedId)?.organization_id ?? null}
+            onTagged={(id, organizationId) => setSessions((current) => current.map((session) => session.id === id ? { ...session, organization_id: organizationId } : session))}
+          />
 
           <MeetingsView
             meetings={displayedMeetings}

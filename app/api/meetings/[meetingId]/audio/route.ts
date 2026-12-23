@@ -1,3 +1,4 @@
+import { aiPermissionGate } from '@/lib/privacy/aiConsent'
 import { CreditError, type CreditHold, reserveCredits } from '@/lib/credits/live'
 import { NextResponse } from 'next/server'
 import { createHash, randomUUID } from 'node:crypto'
@@ -134,6 +135,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ mee
       return NextResponse.json({ error: 'Unauthorized', code: 'AUDIO_UNAUTHORIZED' }, { status: 401 })
     }
     const { supabase, user } = auth
+    const aiDenied = await aiPermissionGate(user.id)
+    if (aiDenied) return aiDenied
 
     const db = supabase as any
     const formData = await request.formData()

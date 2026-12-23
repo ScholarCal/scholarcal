@@ -1,5 +1,6 @@
 import { randomBytes, createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isAiAllowed } from '@/lib/privacy/aiConsent'
 import { TicketService } from '@/lib/support/service'
 import { createDeviceMessenger, SupabaseDeviceRepository } from '@/lib/devices/supabaseDeviceStores'
 import type { Entry, View } from './shared'
@@ -82,7 +83,8 @@ export class Threads {
     return saved ?? t
   }
   async triage(t: Thread) {
-    if (t.ticket)
+    // SEC-018: with AI features off, only a person reads the ticket.
+    if (t.ticket && (!t.user_id || (await isAiAllowed(t.user_id))))
       await this.tickets
         .triage(
           t.ticket,

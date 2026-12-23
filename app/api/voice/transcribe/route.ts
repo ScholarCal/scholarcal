@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { aiPermissionGate } from '@/lib/privacy/aiConsent'
 import { authenticateRequest } from '@/lib/auth/requestAuth'
 import { normalizeVoiceTranscript } from '@/lib/voice/parser'
 import {
@@ -28,6 +29,8 @@ export async function POST(request: Request) {
   if (!auth) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  const aiDenied = await aiPermissionGate(auth.user.id)
+  if (aiDenied) return aiDenied
 
   const formData = await request.formData().catch(() => null)
   if (!formData) {

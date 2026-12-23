@@ -74,15 +74,23 @@ jobs:
             supabase/tests/study_flashcard_nudges.sql \
             supabase/tests/credits_shadow_meter.sql \
             supabase/tests/hardware.sql \
+            supabase/tests/organizations.sql \
+            supabase/tests/note_sharing.sql \
             supabase/tests/assistant_chat_sessions.sql \
             supabase/tests/task_contracts.sql \
             supabase/tests/contract_iphone.sql \
+            supabase/tests/print_profiles.sql \
             supabase/tests/blog_posts.sql
           do
             echo "::group::$f"
             psql -h localhost -p 5432 -U postgres -d baseline_test -v ON_ERROR_STOP=1 -f "$f"
             echo "::endgroup::"
           done
+      # IOS-025: shared src/ components can break the iPhone bundle while the
+      # web build and unit tests stay green.
+      - name: iPhone app bundle
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: npm run mobile:build
       - name: Unit tests
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npx vitest run

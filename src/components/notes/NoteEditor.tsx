@@ -39,7 +39,9 @@ export type NoteEditorHandle = {
 export const NoteEditor = forwardRef<NoteEditorHandle, {
   initialContent: JSONContent
   onChange: (document: JSONContent, markdown: string) => void
-}>(({ initialContent, onChange }, forwardedRef) => {
+  /** ORG-007: false for a note shared with the reader as view-only. */
+  editable?: boolean
+}>(({ initialContent, onChange, editable = true }, forwardedRef) => {
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
   const [mathDialog, setMathDialog] = useState<MathDialogState>({
@@ -50,6 +52,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, {
   })
 
   const editor = useEditor({
+    editable,
     immediatelyRender: false,
     shouldRerenderOnTransaction: true,
     extensions: [
@@ -143,10 +146,12 @@ export const NoteEditor = forwardRef<NoteEditorHandle, {
 
   return (
     <div className="scholarcal-note-editor flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background">
-      <NoteToolbar
-        editor={editor}
-        onInsertEquation={() => setMathDialog({ open: true, editing: false, latex: '', kind: 'inline' })}
-      />
+      {editable ? (
+        <NoteToolbar
+          editor={editor}
+          onInsertEquation={() => setMathDialog({ open: true, editing: false, latex: '', kind: 'inline' })}
+        />
+      ) : null}
       <EditorContent editor={editor} className="min-h-0 flex-1 overflow-y-auto" />
       <MathEquationDialog
         open={mathDialog.open}

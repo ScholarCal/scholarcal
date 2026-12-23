@@ -21,6 +21,14 @@ export type NoteRecord = {
   archived_at?: string | null
   created_at: string
   updated_at: string
+  /** ORG-007: organization tag; members can read the note. */
+  organization_id?: string | null
+  /** ORG-009: the event this note is a writeup for. */
+  linked_event_id?: string | null
+  /** ORG-007: the caller's access; absent on older responses (= author). */
+  access?: { role: 'author' | 'edit' | 'view'; via?: string; can_edit?: boolean; can_share?: boolean } | null
+  /** ORG-007: set on notes someone else wrote. */
+  author?: { id: string; name: string } | null
 }
 
 export type EditableNote = {

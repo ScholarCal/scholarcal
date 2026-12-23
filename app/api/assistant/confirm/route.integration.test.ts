@@ -264,4 +264,49 @@ describe('assistant confirmation receipts', () => {
     expect((await response.json()).error).toContain('End time must be after start time')
     expect(commitEvent).not.toHaveBeenCalled()
   })
+
+  // Reported 2026-12-22: moving an 11:30 PM to 12:30 AM event to a later day was
+  // refused with the raw validation text "end_date must be on or after date",
+  // because the event kept its old end day (AST-077).
+  describe('moving an event that runs past midnight', () => {
+    // 11:30 PM Dec 20 to 12:30 AM Dec 21 in America/Jamaica (UTC-5).
+    const LATE = { ...EXISTING, title: 'Late call', all_day: false, start_time: '2026-12-21T04:30:00.000Z', end_time: '2026-12-21T05:30:00.000Z' }
+    const DAY_LONG = { ...LATE, start_time: '2026-12-20T14:00:00.000Z', end_time: '2026-12-21T22:00:00.000Z' }
+    const MORNING = { ...LATE, start_time: '2026-12-20T15:00:00.000Z', end_time: '2026-12-20T16:00:00.000Z' }
+    const TRIP = { ...EXISTING, start_time: '2026-12-20T05:00:00.000Z', end_time: '2026-12-23T05:00:00.000Z' }
+
+    async function move(existing: typeof EXISTING, event: Record<string, unknown>) {
+      const { client } = supabaseMock(existing)
+      vi.mocked(authenticateRequest).mockResolvedValueOnce({ user: { id: USER_ID }, supabase: client } as any)
+      return POST(request({ command_id: COMMAND_ID, intent: { action: 'update', event: { id: EVENT_ID, ...event } } }))
+    }
+
+    it.each([
+      ['later, with both clocks', LATE, { date: '2026-12-23', start_time: '23:30', end_time: '00:30' }, '2026-12-24T04:30:00.000Z', '2026-12-24T05:30:00.000Z'],
+      ['later, with only the day', LATE, { date: '2026-12-23' }, '2026-12-24T04:30:00.000Z', '2026-12-24T05:30:00.000Z'],
+      ['earlier, without growing', LATE, { date: '2026-12-15' }, '2026-12-16T04:30:00.000Z', '2026-12-16T05:30:00.000Z'],
+      ['to an afternoon slot', LATE, { date: '2026-12-23', start_time: '15:00', end_time: '16:00' }, '2026-12-23T20:00:00.000Z', '2026-12-23T21:00:00.000Z'],
+      ['with the end day repeated as the start day', LATE, { date: '2026-12-23', end_date: '2026-12-23', start_time: '23:30', end_time: '00:30' }, '2026-12-24T04:30:00.000Z', '2026-12-24T05:30:00.000Z'],
+      ['by start time only, keeping its length', MORNING, { start_time: '23:30' }, '2026-12-21T04:30:00.000Z', '2026-12-21T05:30:00.000Z'],
+      ['as a timed event longer than a day', DAY_LONG, { date: '2026-12-26' }, '2026-12-26T14:00:00.000Z', '2026-12-27T22:00:00.000Z'],
+      ['as a three-day trip', TRIP, { date: '2026-12-27' }, '2026-12-27T05:00:00.000Z', '2026-12-30T05:00:00.000Z'],
+    ])('moves it %s', async (_label, existing, event, start, end) => {
+      const response = await move(existing, event)
+      expect((await response.json()).error).toBeUndefined()
+      expect(response.status).toBe(200)
+      expect(commitEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ eventId: EVENT_ID, start_time: start, end_time: end }))
+    })
+
+    it('leaves the times alone when only the title changes', async () => {
+      expect((await move(LATE, { title: 'Renamed' })).status).toBe(200)
+      expect(commitEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ start_time: LATE.start_time, end_time: LATE.end_time }))
+    })
+
+    it('still refuses an end day before the start day, in a readable sentence', async () => {
+      const response = await move(TRIP, { date: '2026-12-27', end_date: '2026-12-25' })
+      expect(response.status).toBe(400)
+      expect((await response.json()).error).toBe('end_date must be on or after date')
+      expect(commitEvent).not.toHaveBeenCalled()
+    })
+  })
 })

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { authenticateRequest } from '@/lib/auth/requestAuth'
-import { detectFeedProvider, fetchIcsUrl, parseIcsText, syncSubscription } from '@/lib/integrations/icalSubscriptions'
+import { detectFeedProvider, fetchIcsUrl, normalizeFeedUrl, parseIcsText, syncSubscription } from '@/lib/integrations/icalSubscriptions'
 
 const createSchema = z.object({
   url: z.string().url(),
@@ -36,7 +36,8 @@ export async function POST(request: Request) {
   const parsed = createSchema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: 'Validation failed', details: parsed.error.flatten() }, { status: 400 })
 
-  const url = parsed.data.url.trim()
+  // Apple Calendar shares webcal:// links; store and fetch them as https (ICS-001).
+  const url = normalizeFeedUrl(parsed.data.url)
   try {
     const ics = await fetchIcsUrl(url)
     const parsedEvents = parseIcsText(ics)

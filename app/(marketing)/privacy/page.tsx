@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPageLayout title="Privacy Policy" lastUpdated="November 19, 2026">
+    <LegalPageLayout title="Privacy Policy" lastUpdated="December 23, 2026">
       <h2>1. Information We Collect</h2>
       <p>We collect the following categories of information:</p>
       <ul>
@@ -252,11 +252,27 @@ export default function PrivacyPage() {
         <li><strong>Stripe</strong> — checkout and subscription billing for web, browser-extension, and directly distributed desktop purchases</li>
         <li><strong>Apple</strong> — StoreKit subscription billing for purchases made in App Store versions of ScholarCal</li>
         <li><strong>Apple Push Notification service</strong> — delivery of mobile notifications to devices you register</li>
-        <li><strong>OpenAI</strong> — AI assistance, recording transcription, and meeting artifact generation</li>
+        <li><strong>OpenAI</strong> — AI assistance, recording transcription, meeting artifact generation, the public website chat (your messages and, if you are signed in and ask about your account, your plan, usage and calendar connection status), and drafting a private first reply to support messages (your message and the subject lines of other open tickets)</li>
         <li><strong>Twilio</strong> — SMS reminders (phone number and message content)</li>
         <li><strong>Google and Microsoft</strong> — calendar integrations you connect, including events you direct ScholarCal to create or update</li>
         <li><strong>Canvas</strong> — read-only assignment and calendar data from the education integration you connect</li>
+        <li><strong>ElevenLabs</strong> — live meeting transcription on paid plans (audio streamed from your device while you record) and spoken replies (the text being read aloud)</li>
+        <li><strong>Anthropic</strong> — ordering the possible times when your agent arranges a meeting (its title, your note and the times)</li>
+        <li><strong>Supadata</strong> — captions for YouTube videos you ask ScholarCal to summarize (the video link)</li>
+        <li><strong>Zoom</strong> — creating and joining meetings when you connect Zoom (meeting title, time and description)</li>
+        <li><strong>Resend</strong> — delivery of reminder emails (your email address and the reminder)</li>
+        <li><strong>MetaMask (ConsenSys)</strong> — when you sign in or link a wallet with MetaMask and no MetaMask browser extension is installed, MetaMask Connect relays the connection and signature request (your wallet address and the sign-in message) between ScholarCal and your MetaMask app. ScholarCal uses MetaMask Connect, which is the copyright of ConsenSys Software Inc., under ConsenSys&apos;s license.</li>
+        <li><strong>Vercel</strong> — hosting for the website and API, storage of schedule files and drawing images you upload, and website usage and speed measurements</li>
       </ul>
+      <h3>Your choice about AI</h3>
+      <p>
+        OpenAI, ElevenLabs, Anthropic and Supadata receive your data only to run AI
+        features. The iPhone app asks for your permission before it sends anything
+        to them. On any device you can turn <strong>AI features</strong> off in
+        Settings; ScholarCal then stops sending your account&apos;s data to these
+        companies, including in the background, and your calendar, tasks and notes
+        keep working.
+      </p>
       {/*
         Carrier review checks the privacy policy for this specific disclosure and
         rejected the A2P campaign under error 30908 without it. The first two

@@ -6,12 +6,14 @@
  * native.ts wires in the real plugin calls.
  */
 
+import { iosInstallation } from './iosInstallation'
 export type NativePlatform = 'ios' | 'android' | string
 
 export type PushSubscriptionUpsert = {
   channel: 'mobile_push'
   provider: 'apns' | 'fcm'
   token: string
+  installation_id?: string
   device_label: string
 }
 
@@ -20,6 +22,7 @@ export function pushSubscriptionPayload(platform: NativePlatform, token: string)
   return {
     channel: 'mobile_push',
     provider: platform === 'ios' ? 'apns' : 'fcm',
+    ...(platform === 'ios' ? iosInstallation() : {}),
     token,
     device_label: `${platform} ScholarCal app`,
   }
@@ -47,6 +50,9 @@ export class DevicePushToken {
 
   /** False from the start of a sign-out until the next sign-in. */
   get accepting(): boolean { return !this.closed }
+
+  /** The session ended without a sign-out here: refuse registrations until the next sign-in. */
+  close() { this.closed = true; this.token = null }
 
   remember(token: string) { if (!this.closed) this.token = token }
 

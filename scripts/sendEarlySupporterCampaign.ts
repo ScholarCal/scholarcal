@@ -106,8 +106,9 @@ async function main() {
       .select('id,status,offer_id').eq('campaign_key', CAMPAIGN).eq('email_normalized', recipient.email).maybeSingle()
     if (ledgerError || !ledger) throw new Error(`No campaign ledger row for ${recipient.email}`)
     if (ledger.status !== 'prepared') { skipped++; continue }
-    const { data: suppression } = await db.from('email_suppressions')
+    const { data: suppression, error: suppressionError } = await db.from('email_suppressions')
       .select('email_normalized').eq('email_normalized', recipient.email).maybeSingle()
+    if (suppressionError) throw suppressionError
     if (suppression) {
       await db.from('campaign_email_recipients').update({ status: 'skipped', error: 'globally suppressed' }).eq('id', ledger.id).eq('status', 'prepared')
       skipped++; continue

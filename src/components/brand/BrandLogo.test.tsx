@@ -36,4 +36,11 @@ describe('BrandLogo', () => {
     expect(html).toContain('/images/brand/scholarcal-agent-orbit.png')
     expect(html).not.toContain('/images/brand/scholarcal-agent-orbit-animated.webp')
   })
+
+  it('TC-BRD-TM-01: marks the wordmark with ™, hidden from screen readers, and never claims ®', () => {
+    const html = renderToStaticMarkup(<BrandLogo />)
+
+    expect(html).toMatch(/ScholarCal<sup aria-hidden="true"[^>]*>™<\/sup>/)
+    expect(html).not.toContain('®')
+  })
 })

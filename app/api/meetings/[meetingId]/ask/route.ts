@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { aiPermissionGate } from '@/lib/privacy/aiConsent'
 import { createClient } from '@/lib/supabase/server'
 import { callOpenAI } from '@/lib/meetings/openai'
 import { persistQuestionAnswer } from '@/lib/meetings/lectureNotes'
@@ -49,6 +50,8 @@ export async function POST(
     if (authError || !user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+    const aiDenied = await aiPermissionGate(user.id)
+    if (aiDenied) return aiDenied
 
     const db = supabase as any
     const { data: meeting, error: meetingError } = await db

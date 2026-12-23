@@ -25,10 +25,28 @@ export function isTransientAuthError(error: unknown): boolean {
   if (isAuthRetryableFetchError(error)) return true
   const record = error as { name?: unknown; status?: unknown }
   if (record.name === 'AuthRetryableFetchError') return true
+  // Another refresh already replaced the stored session; this answer is stale.
+  if (record.name === 'AuthRefreshDiscardedError') return true
   // A plain fetch failure that escaped supabase-js (TypeError: Load failed).
   if (error instanceof TypeError) return true
   const status = typeof record.status === 'number' ? record.status : null
-  return status === 0 || (status !== null && status >= 500)
+  // 429: too many refreshes from this network (shared campus Wi-Fi), not a dead session.
+  return status === 0 || status === 429 || (status !== null && status >= 500)
+}
+
+/**
+ * IOS-026: supabase-js deletes the stored session on any refresh answer below
+ * 500, including 429 (rate limited, counted per network address). Present a
+ * rate-limited refresh as 503 so it keeps the session and tries again.
+ */
+export function keepSessionWhenRateLimited(send: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const response = await send(input, init)
+    if (response.status !== 429) return response
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    if (!url.includes('/auth/v1/token') || !url.includes('grant_type=refresh_token')) return response
+    return new Response(response.body, { status: 503, statusText: 'Rate limited', headers: response.headers })
+  }
 }
 
 export type RefreshOutcome = 'refreshed' | 'transient' | 'dead'

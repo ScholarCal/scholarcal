@@ -5,6 +5,8 @@ import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { validateApiKeyFromHeader, requireScope } from '@/lib/auth/apiKey'
 import { getCanonicalNote, noteForApi, NotesServiceError } from '@/lib/notes/service'
+import { accessFor, getReadableNote } from '@/lib/notes/sharing'
+import { sharingErrorResponse } from '@/lib/notes/sharingHttp'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,8 +42,18 @@ export async function GET(
       userId: auth.userId,
       noteId: parsedId.data,
     })
-    return NextResponse.json({ success: true, note: noteForApi(note) })
+    return NextResponse.json({ success: true, note: { ...noteForApi(note), access: accessFor('author', 'author') } })
   } catch (error) {
+    // ORG-007: notes shared with the key owner or tagged with their organization.
+    if (error instanceof NotesServiceError && error.code === 'NOTE_NOT_FOUND') {
+      try {
+        const shared = await getReadableNote(supabase as any, auth.userId, parsedId.data)
+        return NextResponse.json({ success: true, note: { ...noteForApi(shared.note), access: shared.access, author: shared.author } })
+      } catch (sharedError) {
+        const sharing = sharingErrorResponse(sharedError)
+        if (sharing) return sharing
+      }
+    }
     if (error instanceof NotesServiceError) {
       const status = error.code === 'NOTE_NOT_FOUND' ? 404 : 500
       return NextResponse.json({ error: error.message, code: error.code }, { status })
@@ -56,5 +68,5 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ no
   const id = noteIdSchema.safeParse((await params).noteId)
   if (!id.success) return NextResponse.json({ error: 'Invalid note id', code: 'NOTE_ID_INVALID' }, { status: 400 })
   const { db, userId, keyId } = auth.principal
-  return patchNoteResponse(request, { db, userId, noteId: id.data, actor: { keyId } })
+  return patchNoteResponse(request, { db, userId, noteId: id.data, actor: { keyId }, sharingDb: db })
 }

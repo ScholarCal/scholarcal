@@ -42,12 +42,18 @@ export function parseDeepLink(url: string): DeepLinkTarget | null {
   // Pairing links: scholarcal://pair/{code} or /pair/{code}
   const pairMatch = path.match(/(?:^|\/)pair\/([^/]+)/)
   if (pairMatch) return { tab: 'contacts', entityId: `pair:${pairMatch[1]}` }
+  // ORG-002: an organization invitation push (scholarcal://settings/organizations).
+  // The phone has no Organizations screen yet, so open Settings with a pointer.
+  if (/^\/?settings\/organizations\/?$/.test(path)) return { tab: 'settings', notice: ORGANIZATION_INVITE_NOTICE }
   if (path.includes('oauth/')) {
     const status = parsed.searchParams.get('status')
     return { tab: 'settings', notice: status === 'connected' ? 'Integration connected.' : 'Integration connection finished.' }
   }
   return null
 }
+
+/** ORG-002: shown when an organization invitation push is tapped. */
+export const ORGANIZATION_INVITE_NOTICE = 'Organization invitation: accept or decline it on scholarcal.com in Settings > Organizations.'
 
 /** Longest assistant prefill a shortcut may pass (it is only a draft). */
 export const MAX_COMPOSE_TEXT = 1000

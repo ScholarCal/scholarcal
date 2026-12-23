@@ -78,6 +78,14 @@ describe('executeUpdateEvent', () => {
     expect(updates[0].end_time).toBe('2026-08-03T14:00:00.000Z')
   })
 
+  it('ends on the next day when the new time runs past midnight (AST-077)', async () => {
+    const { supabase, updates } = createMock()
+    const res = await executeUpdateEvent(supabase, 'u-1', { id: 'ev-1', date: '2026-07-31', start_time: '23:30', end_time: '00:30' }, new Map())
+    expect(res.status).toBe('completed')
+    expect(updates[0].start_time).toBe('2026-08-01T03:30:00.000Z')
+    expect(updates[0].end_time).toBe('2026-08-01T04:30:00.000Z')
+  })
+
   it('does not touch the time when only the title changes', async () => {
     const { supabase, updates } = createMock()
     await executeUpdateEvent(supabase, 'u-1', { id: 'ev-1', title: 'Stats Quiz (moved)' }, new Map())

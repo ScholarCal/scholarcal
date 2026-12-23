@@ -4,6 +4,8 @@ import { EventParticipants } from '@/lib/calendar/EventParticipants'
 import { useState, useEffect, useRef } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog'
 import { EventShareButton } from './calendar/EventShareButton'
+import { EventLinkedNotes } from './events/EventLinkedNotes'
+import { EventAssignments } from './calendar/EventAssignments'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -346,6 +348,9 @@ function ViewMode({
 
         {!event.is_read_only && <EventShareButton event={event} external={isExternalEvent(event)} />}
         <EventParticipants key={event.id} id={event.owned_user_event_id ?? event.id} readOnly={event.is_read_only} />
+        <EventLinkedNotes key={`notes-${event.id}`} eventId={event.owned_user_event_id ?? event.id} eventTitle={event.title} />
+        {/* ORG-011: assignees, work status and links on organization calendar events. */}
+        {event.shared_calendar_id && <EventAssignments key={`assign-${event.id}`} eventId={event.owned_user_event_id ?? event.id} />}
 
         {/* Notes / Comments */}
         {event.id && <NotesSection eventId={event.id} />}

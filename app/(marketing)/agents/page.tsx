@@ -1,6 +1,7 @@
 import React from 'react'
 import Link from 'next/link'
 import { AgentCapabilities, AgentResources, AgentRoadmap } from '../../../src/components/marketing/AgentCapabilities'
+import { InstallCommands } from '../../../src/components/marketing/InstallCommands'
 import { JsonLd, softwareApplication, storefrontMetadata } from '../../../lib/marketing/storefront'
 
 export const metadata = storefrontMetadata('/agents',
@@ -73,6 +74,11 @@ export default function AgentsPage() {
           </div>
         </div>
         <AgentResources />
+      </section>
+
+      <section id="commands" className="scroll-mt-24 space-y-6 border-t pt-8">
+        <h2 className="text-2xl font-bold tracking-tight">Run it from your terminal</h2>
+        <InstallCommands />
       </section>
 
       <section className="space-y-5 border-t pt-8">

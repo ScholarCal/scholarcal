@@ -1,3 +1,4 @@
+import { assertAiAllowed } from '@/lib/privacy/aiConsent'
 import {
   buildChatCompletionModelParams,
   DEFAULT_CHAT_MODEL,
@@ -157,7 +158,8 @@ const TIER_LIMITS: Record<ProductTier, TierLimits> = {
   dev: { gmailCleanMaxItems: 5000, gmailCleanMaxMutations: 4000, gmailSendEnabled: true, gmailSendDailyCap: 5000, llmBatchSize: 120, llmBatchMaxItems: 2000 },
 }
 
-async function callOpenAiJson(prompt: string): Promise<Record<string, unknown>> {
+async function callOpenAiJson(userId: string, prompt: string): Promise<Record<string, unknown>> {
+  await assertAiAllowed(userId)
   const key = process.env.OPENAI_API_KEY
   if (!key) throw new Error('OPENAI_API_KEY missing')
 
@@ -247,6 +249,7 @@ async function getTodayCompletedContractCount(
 }
 
 async function callOpenAiBatchClassify(
+  userId: string,
   batch: Array<{ id: string; threadId: string; email: EmailForClassification }>,
   context: ClassifierContext,
 ): Promise<Map<string, ReturnType<typeof parseTier2Response>>> {
@@ -268,7 +271,7 @@ async function callOpenAiBatchClassify(
   })))}
 `
 
-  const llm = await callOpenAiJson(prompt)
+  const llm = await callOpenAiJson(userId, prompt)
   const map = new Map<string, ReturnType<typeof parseTier2Response>>()
   const decisions = Array.isArray((llm as { decisions?: unknown[] }).decisions)
     ? ((llm as { decisions: Array<Record<string, unknown>> }).decisions)
@@ -406,7 +409,7 @@ async function executeInboxClassify(supabase: SupabaseClient, userId: string, pa
   let result = classifyTier1(email, context)
   if (!result) {
     const prompt = buildClassifierPrompt(email, context)
-    const llm = await callOpenAiJson(prompt)
+    const llm = await callOpenAiJson(userId, prompt)
     result = parseTier2Response(JSON.stringify(llm))
   }
 
@@ -836,14 +839,14 @@ async function executeGmailClean(supabase: SupabaseClient, userId: string, paylo
   for (let i = 0; i < limitedAmbiguous.length; i += limits.llmBatchSize) {
     const batch = limitedAmbiguous.slice(i, i + limits.llmBatchSize)
     try {
-      const result = await callOpenAiBatchClassify(batch, classifierCtx)
+      const result = await callOpenAiBatchClassify(userId, batch, classifierCtx)
       for (const [id, parsed] of result.entries()) tier2Map.set(id, parsed)
     } catch (err) {
       console.warn(`[gmail.clean] Tier 2 batch classification failed (${batch.length} items): ${err instanceof Error ? err.message : 'unknown'}`)
       for (const item of batch) {
         try {
           const prompt = buildClassifierPrompt(item.email, classifierCtx)
-          const llm = await callOpenAiJson(prompt)
+          const llm = await callOpenAiJson(userId, prompt)
           const parsed = parseTier2Response(JSON.stringify(llm))
           if (parsed) tier2Map.set(item.id, parsed)
         } catch {
@@ -1234,7 +1237,7 @@ async function executeEmailDraft(supabase: SupabaseClient, userId: string, paylo
   const defaultProvider = (authRow?.[0]?.provider as 'google' | 'microsoft' | undefined) ?? 'google'
 
   const prompt = `Draft a concise email as JSON.\n\nIntent: ${payload.intent ?? 'General outreach'}\nTo: ${(payload.to ?? []).join(', ')}\nSubject hint: ${payload.subject ?? ''}\nTone: ${payload.tone ?? 'formal'}\nExtra instructions: ${payload.instructions ?? ''}\n\nReturn JSON: {"subject":"...","body":"...","to":["..."],"provider":"google|microsoft"}`
-  const json = await callOpenAiJson(prompt)
+  const json = await callOpenAiJson(userId, prompt)
 
   const subject = String(json.subject ?? payload.subject ?? 'Draft')
   const body = String(json.body ?? 'Hello,\n\n')
@@ -1308,7 +1311,7 @@ async function executeEmailReply(supabase: SupabaseClient, userId: string, paylo
     }
 
     const prompt = buildReplyPrompt(original, userContext, [], payload.instructions)
-    const json = await callOpenAiJson(prompt)
+    const json = await callOpenAiJson(userId, prompt)
     const parsed = parseReplyResponse(JSON.stringify(json))
     if (!parsed) continue
 

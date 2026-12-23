@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic'
 const headers = { 'Cache-Control': 'private, no-store' }
 
 const tokenSchema = z.object({
+  installation_id: z.string().uuid().optional(),
   kind: z.enum(['push_to_start', 'activity']),
   // ActivityKit tokens arrive as raw bytes; the app sends them hex encoded.
   token: z.string().trim().toLowerCase().regex(/^[0-9a-f]{16,512}$/),
@@ -68,6 +69,7 @@ export async function POST(request: Request) {
   const { kind, token, event_id } = parsed.data
   const { error } = await (auth.supabase as any).from('live_activity_tokens').upsert({
     user_id: auth.user.id,
+    ...(parsed.data.installation_id ? { installation_id: parsed.data.installation_id } : {}),
     kind,
     token,
     event_id: kind === 'activity' ? event_id : null,

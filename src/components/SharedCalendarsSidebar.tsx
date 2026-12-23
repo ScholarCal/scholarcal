@@ -11,6 +11,7 @@ import { Eye, EyeOff, Plus, Users, Share2, Loader2, Settings2, Link, Check } fro
 import { toast } from '@/components/ui/use-toast'
 import { ManageCalendarsPanel } from './ManageCalendarsPanel'
 import { PERSONAL_CALENDAR_ID } from '@/lib/sharedCalendars/destination'
+import { organizationCalendarLabel } from '@/lib/organizations/coreUi'
 
 export { PERSONAL_CALENDAR_ID } from '@/lib/sharedCalendars/destination'
 
@@ -24,6 +25,9 @@ export interface SharedCalendar {
   calendar_type: 'personal' | 'collaborative' | 'work'
   default_member_visibility: boolean
   can_view_owner_calendar?: boolean
+  /** ORG-003: set when the calendar belongs to an organization. */
+  organization_id?: string | null
+  organization_name?: string | null
 }
 
 interface SharedCalendarsSidebarProps {
@@ -120,6 +124,11 @@ export function SharedCalendarsSidebar({
             <div className="flex-1 flex items-center gap-2 px-2 py-1.5 text-sm rounded-md hover:bg-accent transition-colors text-left">
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cal.color }} />
               <span className="flex-1 truncate">{cal.name}</span>
+              {organizationCalendarLabel(cal) ? (
+                <span className="max-w-[40%] shrink truncate text-[10px] text-muted-foreground" title={`Organization: ${organizationCalendarLabel(cal)}`}>
+                  {organizationCalendarLabel(cal)}
+                </span>
+              ) : null}
               <button
                 type="button"
                 className="rounded-sm p-0.5 text-muted-foreground hover:text-foreground shrink-0"

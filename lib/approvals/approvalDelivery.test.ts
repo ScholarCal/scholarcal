@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { approvalActivityEndPayload, approvalActivityStartPayload, endApprovalActivity, startApprovalActivity } from './approvalLiveActivity'
+import { approvalActivityEndPayload, approvalActivityStartPayload, endApprovalActivity } from './approvalLiveActivity'
 import { approvalPush } from './approvalPush'
 import type { PublicApproval } from './approvals'
 import { memoryApprovalDesk } from './memoryApprovalStores'
@@ -24,6 +24,8 @@ function fakeDb(tables: Record<string, any[]>, options: { queueId?: string | nul
       const entry: any = { table, op: 'select', value: null, filters: [] }
       const chain: any = {
         select() { return chain },
+        order() { return chain },
+        delete() { return chain },
         upsert(value: any) { Object.assign(entry, { op: 'upsert', value }); writes.push(entry); return chain },
         insert(value: any) { Object.assign(entry, { op: 'insert', value }); writes.push(entry); return chain },
         update(value: any) { Object.assign(entry, { op: 'update', value }); writes.push(entry); return chain },
@@ -83,13 +85,20 @@ describe('DEV-043 Approve and Decline in view without a long press', () => {
     expect(approvalPush(approval).body).toBe('Deploy ramwarden.com to production\nHold or swipe down for Approve / Decline')
   })
 
-  it('TC-DEV-043-02: the request also starts a Live Activity on each iPhone with a push-to-start token', async () => {
-    const db = fakeDb({ live_activity_tokens: [
-      { user_id: 'owner-1', kind: 'push_to_start', enabled: true, token: 'ab'.repeat(40) },
+  it('TC-DEV-043-02: the request uses the activity on one phone and the actionable push on the others', async () => {
+    const db = fakeDb({
+      notification_subscriptions: ['paired', 'missing', 'failed'].map(installation_id => ({ ...phone, installation_id })),
+      live_activity_tokens: [
+      { user_id: 'owner-1', installation_id: 'failed', kind: 'push_to_start', enabled: true, token: 'bad' },
+      { user_id: 'owner-1', installation_id: 'paired', kind: 'push_to_start', enabled: true, token: 'ab'.repeat(40) },
       { user_id: 'owner-1', kind: 'activity', enabled: true, token: 'cd'.repeat(40), event_id: 'event-1' },
     ] })
-    const send = vi.fn(async () => ({ ok: true }))
-    expect(await startApprovalActivity(db, send, 'owner-1', approval, t0.getTime())).toBe(1)
+    const send = vi.fn(async (token: string) => ({ ok: token !== 'bad' }))
+    const push = vi.fn(async (_phone: any, _payload: any) => ok)
+    await new PushApprovalNotifier(db as any, push, () => t0, send).asked(approval, 'owner-1')
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(push.mock.calls.map(([p]) => p.installation_id).sort()).toEqual(['failed', 'missing'])
+    expect(push.mock.calls[0][1].data.kind).toBe('agent_approval')
     expect(send).toHaveBeenCalledWith('ab'.repeat(40), approvalActivityStartPayload(approval, t0.getTime()), Date.parse(approval.expires_at))
     const { aps } = approvalActivityStartPayload(approval, t0.getTime())
     expect(aps).toMatchObject({ event: 'start', 'attributes-type': 'NextEventAttributes', attributes: { eventID: `approval-${ID}` }, 'stale-date': Math.floor(Date.parse(approval.expires_at) / 1000) })

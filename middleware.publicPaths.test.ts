@@ -50,6 +50,15 @@ describe('guest booking links (BKL-001)', () => {
 })
 
 describe('public marketing surfaces', () => {
+  it('LRN-001: opens the learning library and its lessons, keeping similar paths private', async () => {
+    for (const path of ['/learn', '/learn/what-is-web3', '/learn/set-up-your-agent', '/audio/learn/what-is-web3.mp3']) {
+      const response = await middleware(new NextRequest('https://scholarcal.com' + path))
+      expect(response.headers.get('x-middleware-next')).toBe('1')
+    }
+    const other = await middleware(new NextRequest('https://scholarcal.com/learner'))
+    expect(other.headers.get('location')).toContain('/auth/signin')
+  })
+
   it('registers the public help route once', () => {
     const source = readFileSync(new URL('./middleware.ts', import.meta.url), 'utf8')
     const paths = source.match(/const PUBLIC_PATHS = \[([\s\S]*?)\]/)?.[1]
