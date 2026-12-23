@@ -16,12 +16,13 @@ type AgentOutput = { stdout?: string; stderr?: string; code?: number; delayMs?: 
 
 function fixture(bin: string, files: string[] = [], platform = 'linux', options: {
   localFiles?: Record<string, string>; outputs?: AgentOutput[]; timeoutMs?: number; env?: Record<string, string>
+  installDir?: string
 } = {}) {
-  const installed = [bin, ...files].map(file => join('install dir', file))
+  const installed = [bin, ...files].map(file => join(options.installDir ?? 'install dir', file))
   const saved = new Map(Object.entries(options.localFiles ?? {}))
   const session = '12345678-1234-1234-1234-123456789abc'
   const fs = {
-    statSync: (file: string) => ({ isFile: () => installed.includes(file) }),
+    statSync: (file: string) => ({ isFile: () => installed.includes(file) || saved.has(file) }),
     readFileSync: (file: string) => {
       if (!saved.has(file)) throw new Error('Missing')
       return saved.get(file)
@@ -93,6 +94,48 @@ describe('the Windows search path (DEV-031)', () => {
     const { env } = spawn.mock.calls[0][2]
     expect(env.Path).toBe('unrelated')
     expect(env.PATH.split(delimiter)).not.toContain('unrelated')
+  })
+
+  const entry = join('node_modules', '@openai', 'codex', 'bin', 'codex.js')
+  const root = process.platform === 'win32' ? 'C:\\' : '/'
+  const login = {
+    Path: join(root, 'Windows', 'System32'), APPDATA: join(root, 'Roaming'), LOCALAPPDATA: join(root, 'Local'),
+    ProgramFiles: join(root, 'Program Files'), 'ProgramFiles(x86)': join(root, 'Program Files (x86)'),
+    NVM_SYMLINK: join(root, 'nvm-link'), FNM_MULTISHELL_PATH: join(root, 'fnm-current'),
+  }
+  const custom = { ...login, VOLTA_HOME: join(root, 'volta'), FNM_DIR: join(root, 'fnm'), SCOOP: join(root, 'scoop') }
+  const npm = join(login.APPDATA, 'npm')
+
+  it.each([
+    [join(login.ProgramFiles, 'nodejs'), login],
+    [join(login['ProgramFiles(x86)'], 'nodejs'), login],
+    [join(login.LOCALAPPDATA, 'Programs', 'nodejs'), login],
+    [login.NVM_SYMLINK, login],
+    [join(login.LOCALAPPDATA, 'Volta', 'bin'), login],
+    [join(custom.VOLTA_HOME, 'bin'), custom],
+    [login.FNM_MULTISHELL_PATH, login],
+    [join(login.APPDATA, 'fnm', 'aliases', 'default'), login],
+    [join(custom.FNM_DIR, 'aliases', 'default'), custom],
+    [join('owner', 'scoop', 'shims'), login],
+    [join(custom.SCOOP, 'shims'), custom],
+  ])('TC-DEV-031-12: launches the npm entry with Node from %s missing from the login PATH', async (dir, env) => {
+    const node = join(dir, 'node.exe')
+    const { runner, spawn } = fixture('codex.cmd', [entry], 'win32', {
+      installDir: npm, env, localFiles: { [node]: '' },
+    })
+    expect(await runner.run({ ...message, runtime: 'codex' })).toMatchObject({ ok: true })
+    const [bin, args, options] = spawn.mock.calls[0]
+    expect(bin).toBe(node)
+    expect(args.slice(0, 2)).toEqual([join(npm, entry), 'exec'])
+    expect(options.shell).toBe(false)
+    expect(options.env.PATH.split(delimiter)).toEqual([npm, login.Path, join('owner', '.local', 'bin'), dir])
+  })
+
+  it.each([undefined, 'gpt-6.2'])('TC-DEV-031-13: reports missing Node without running the npm shim (model %s)', async model => {
+    const { runner, spawn } = fixture('codex.cmd', [entry], 'win32', { installDir: npm, env: login })
+    const result = await runner.run({ ...message, runtime: 'codex', model })
+    expect(result).toMatchObject({ ok: false, text: expect.stringContaining('Node.js not found; install it or add it to PATH') })
+    expect(spawn).not.toHaveBeenCalled()
   })
 })
 

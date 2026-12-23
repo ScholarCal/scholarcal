@@ -111,10 +111,30 @@ function jobPrompt(message) {
 
 const RUNTIMES = [claudeCode, codex]
 
+function isFile(fs, file) {
+  try { return fs.statSync(file).isFile() } catch { return false }
+}
+
+function windowsNodeDirs(fs, env, home) {
+  const under = (root, ...parts) => root && path.join(root, ...parts)
+  const volta = env.VOLTA_HOME || under(env.LOCALAPPDATA, 'Volta')
+  const fnm = env.FNM_DIR || under(env.APPDATA, 'fnm')
+  return [
+    under(env.ProgramFiles || env.PROGRAMFILES, 'nodejs'),
+    under(env['ProgramFiles(x86)'] || env['PROGRAMFILES(X86)'], 'nodejs'),
+    under(env.LOCALAPPDATA, 'Programs', 'nodejs'),
+    env.NVM_SYMLINK,
+    under(volta, 'bin'),
+    env.FNM_MULTISHELL_PATH,
+    under(fnm, 'aliases', 'default'),
+    under(env.SCOOP || path.join(home, 'scoop'), 'shims'),
+  ].filter(dir => dir && isFile(fs, path.join(dir, 'node.exe')))
+}
+
 /** GUI apps start with a short PATH; add the usual places agents and node live. */
-function agentPath({ env = process.env, platform = process.platform, home = os.homedir(), binDir }) {
+function agentPath({ env = process.env, platform = process.platform, home = os.homedir(), fs = require('node:fs'), binDir }) {
   const extra = platform === 'win32'
-    ? [path.join(env.APPDATA || '', 'npm'), path.join(home, '.local', 'bin')]
+    ? [env.APPDATA && path.join(env.APPDATA, 'npm'), path.join(home, '.local', 'bin'), ...windowsNodeDirs(fs, env, home)]
     : ['/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.local', 'bin'), path.join(home, '.volta', 'bin'), path.join(home, '.bun', 'bin'), path.join(home, '.npm-global', 'bin')]
   return [binDir, ...searchPath(env, platform).split(path.delimiter), ...extra].filter(Boolean).filter((dir, i, all) => all.indexOf(dir) === i).join(path.delimiter)
 }
@@ -203,30 +223,33 @@ class AgentRunner {
   /** One-click stop: ends every job this computer is running. */
   stopAll() { for (const child of this.running.values()) this.terminate(child) }
 
-  launchCommand(bin, runtime, model) {
+  launchCommand(bin, runtime, model, jobPath = agentPath({ ...this, binDir: path.dirname(bin) })) {
     if (this.platform !== 'win32' || !/\.(cmd|bat)$/i.test(bin)) return { bin, prefix: [], shell: false }
 
     // npm exposes a batch shim on Windows. Run the package entry point directly
     // so the model and paths remain individual argv elements.
-    const isFile = file => {
-      try { return this.fs.statSync(file).isFile() } catch { return false }
-    }
     const dir = path.dirname(bin)
     const adjacentExe = path.join(dir, runtime.bin + '.exe')
-    if (isFile(adjacentExe)) return { bin: adjacentExe, prefix: [], shell: false }
+    if (isFile(this.fs, adjacentExe)) return { bin: adjacentExe, prefix: [], shell: false }
 
+    // The job PATH starts with the shim's directory. Skip any node.cmd on it.
+    const dirs = jobPath.split(path.delimiter)
+    const findExe = name => dirs.map(dir => path.join(dir, name + '.exe')).find(file => isFile(this.fs, file))
     const modules = path.basename(dir) === '.bin' ? path.dirname(dir) : path.join(dir, 'node_modules')
-    const adjacentNode = path.join(dir, 'node.exe')
-    const node = isFile(adjacentNode) ? adjacentNode : this.find('node')
-    if (node && /\.exe$/i.test(node) && runtime.npmPackage) {
-      const entry = runtime.npmEntries.map(file => path.join(modules, runtime.npmPackage, file)).find(isFile)
-      if (entry) return { bin: node, prefix: [entry], shell: false }
+    const entry = runtime.npmPackage && runtime.npmEntries
+      .map(file => path.join(modules, runtime.npmPackage, file))
+      .find(file => isFile(this.fs, file))
+    if (entry) {
+      const node = findExe('node')
+      if (node) return { bin: node, prefix: [entry], shell: false }
     }
-    const native = agentPath(this).split(path.delimiter).map(dir => path.join(dir, runtime.bin + '.exe')).find(isFile)
+    const native = findExe(runtime.bin)
     if (native) return { bin: native, prefix: [], shell: false }
+    if (entry) return { error: 'Node.js not found; install it or add it to PATH.' }
 
     // Preserve custom launchers for jobs that use the configured default.
-    return model ? null : { bin, prefix: [], shell: true }
+    if (model) return { error: `Could not pass a model to the Windows launcher for ${runtime.label}. Install its native executable or official npm package.` }
+    return { bin, prefix: [], shell: true }
   }
 
   /** Runs the message with its agent and resolves { ok, text }. Never throws. */
@@ -271,10 +294,9 @@ class AgentRunner {
   runCliAttempt(message, runtime, previous, model, deadline) {
     const runtimeBin = this.find(runtime.bin)
     if (!runtimeBin) return { ok: false, text: `${runtime.label} is not installed on this computer.` }
-    const launch = this.launchCommand(runtimeBin, runtime, model)
-    if (!launch) {
-      return Promise.resolve({ ok: false, text: `Could not pass a model to the Windows launcher for ${runtime.label}. Install its native executable or official npm package.` })
-    }
+    const jobPath = agentPath({ ...this, binDir: path.dirname(runtimeBin) })
+    const launch = this.launchCommand(runtimeBin, runtime, model, jobPath)
+    if (launch.error) return { ok: false, text: launch.error }
     const timeoutText = `Stopped after ${Math.round(this.timeoutMs / 60_000)} minutes, the time limit for a job.`
     if (deadline <= this.now()) return { ok: false, text: timeoutText, runtime: runtime.id }
     const { bin, prefix, shell } = launch
@@ -310,7 +332,7 @@ class AgentRunner {
           // Its own process group, so Stop and the time limit reach what the agent started.
           detached: this.platform !== 'win32',
           env: withSearchPath({ ...this.env, ...(grant?.env || {}) }, this.platform,
-            [grant?.binDir, agentPath({ env: this.env, platform: this.platform, home: this.home, binDir: path.dirname(runtimeBin) })].filter(Boolean).join(path.delimiter)),
+            [grant?.binDir, jobPath].filter(Boolean).join(path.delimiter)),
         })
       } catch (error) {
         if (!previous) this.forgetChat(message)
