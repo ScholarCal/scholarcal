@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { Chain } from '@/lib/auth/walletChallenge'
 
@@ -31,27 +31,86 @@ async function request(body?: Record<string, unknown>) {
   return result
 }
 
+type Eip1193 = { request(args: { method: string; params?: unknown[] }): Promise<unknown> }
+
+const isPhone = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+
+/**
+ * WAL-003: with no injected Ethereum wallet, MetaMask Connect (MetaMask's own SDK) connects
+ * MetaMask anyway: a QR code on a computer, a deeplink into the MetaMask app on a phone.
+ */
+async function metaMaskConnect(): Promise<{ provider: Eip1193; address: string; chainId: number; done(): Promise<void> }> {
+  const { createEVMClient } = await import('@metamask/connect-evm')
+  const client = await createEVMClient({
+    dapp: { name: 'ScholarCal', url: location.origin },
+    api: { supportedNetworks: { '0x1': 'https://ethereum-rpc.publicnode.com' } },
+    analytics: { enabled: false },
+  })
+  const { accounts, chainId } = await client.connect({ chainIds: ['0x1'] })
+  if (!accounts?.[0]) throw Error('MetaMask did not share an account.')
+  return {
+    provider: client.getProvider() as Eip1193,
+    address: accounts[0],
+    chainId: Number(chainId ?? 1),
+    done: () => client.disconnect().catch(() => undefined),
+  }
+}
+
+/** WAL-003: with no Phantom extension, a phone opens this page in Phantom's in-app browser. */
+function openInPhantom() {
+  location.href = `https://phantom.app/ul/browse/${encodeURIComponent(location.href)}?ref=${encodeURIComponent(location.origin)}`
+}
+
+/** Returns false when the wallet must be opened somewhere else first (nothing was started). */
+export function walletReachable(chain: Chain) {
+  if (chain === 'ethereum' || providers().solana) return true
+  if (isPhone()) {
+    openInPhantom()
+    return false
+  }
+  throw Error('Phantom is not installed in this browser. Get it at phantom.com/download, then try again.')
+}
+
 async function sign(chain: Chain, ticket: string) {
   const { ethereum, solana } = providers()
   let address: string, chainId: number | undefined
-  if (chain === 'ethereum' && ethereum) {
-    address = ((await ethereum.request({ method: 'eth_requestAccounts' })) as string[])[0]
-    chainId = Number(await ethereum.request({ method: 'eth_chainId' }))
+  let eth = ethereum as Eip1193 | undefined
+  let done = async () => undefined as void
+  if (chain === 'ethereum') {
+    if (eth) {
+      address = ((await eth.request({ method: 'eth_requestAccounts' })) as string[])[0]
+      chainId = Number(await eth.request({ method: 'eth_chainId' }))
+    } else {
+      const connected = await metaMaskConnect()
+      ;({ provider: eth, address, chainId, done } = connected)
+    }
   } else if (chain === 'solana' && solana) {
     address = (await solana.connect()).publicKey.toBase58()
   } else throw Error('Open this page in a browser with the matching wallet installed.')
-  const { message } = await request({ action: 'challenge', ticket, address, chainId })
-  const bytes = new TextEncoder().encode(message)
-  const hex = (value: Uint8Array) => Array.from(value, (b) => b.toString(16).padStart(2, '0')).join('')
-  const signature =
-    chain === 'ethereum'
-      ? await ethereum!.request({ method: 'personal_sign', params: ['0x' + hex(bytes), address] })
-      : hex((await solana!.signMessage(bytes, 'utf8')).signature)
-  return (await request({ action: 'verify', ticket, message, signature })).receipt as string
+  try {
+    const { message } = await request({ action: 'challenge', ticket, address, chainId })
+    const bytes = new TextEncoder().encode(message)
+    const hex = (value: Uint8Array) => Array.from(value, (b) => b.toString(16).padStart(2, '0')).join('')
+    const signature =
+      chain === 'ethereum'
+        ? await eth!.request({ method: 'personal_sign', params: ['0x' + hex(bytes), address] })
+        : hex((await solana!.signMessage(bytes, 'utf8')).signature)
+    return (await request({ action: 'verify', ticket, message, signature })).receipt as string
+  } finally {
+    await done()
+  }
 }
 
-export function WalletAuth({ link = false, handoff = false }: { link?: boolean; handoff?: boolean }) {
-  const [available, setAvailable] = useState<Chain[]>([])
+export function WalletAuth({
+  link = false,
+  handoff = false,
+  buttonClassName,
+}: {
+  link?: boolean
+  handoff?: boolean
+  buttonClassName?: string
+}) {
+  const [available, setAvailable] = useState<Chain[]>(handoff ? [] : ['ethereum', 'solana'])
   const [wallets, setWallets] = useState<{ id: string; chain: Chain; wallet_address: string }[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -60,11 +119,11 @@ export function WalletAuth({ link = false, handoff = false }: { link?: boolean; 
   const refresh = async () => setWallets((await request()).wallets)
   useEffect(() => {
     const detect = () => {
-      const p = providers()
       const [chain, id] = location.hash.slice(1).split('/')
       if (handoff) setTicket(id)
       setAvailable(
-        (['ethereum', 'solana'] as const).filter((c) => (handoff ? c === chain : !!(p.desktop || p[c])))
+        // WAL-003: both chains are always offered; a missing wallet is handled on click.
+        (['ethereum', 'solana'] as const).filter((c) => (handoff ? c === chain : true))
       )
     }
     detect()
@@ -107,8 +166,9 @@ export function WalletAuth({ link = false, handoff = false }: { link?: boolean; 
       setReceipt(await sign(chain, ticket))
       return
     }
-    const { ticket: id } = await request({ action: 'begin', chain, link })
     const { desktop } = providers()
+    if (!desktop && !walletReachable(chain)) return
+    const { ticket: id } = await request({ action: 'begin', chain, link })
     if (desktop) {
       if (!(await desktop(chain, id))) throw Error('Could not open your browser.')
       setTicket(id)
@@ -148,7 +208,7 @@ export function WalletAuth({ link = false, handoff = false }: { link?: boolean; 
       {!(handoff && receipt) &&
         available.map((chain) => (
           <button
-            className={button}
+            className={buttonClassName ?? button}
             type="button"
             key={chain}
             disabled={busy}

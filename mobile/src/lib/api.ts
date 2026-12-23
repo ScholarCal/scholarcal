@@ -1,5 +1,6 @@
 import { supabase } from './auth'
 import { classifyRefresh } from './sessionBootstrap'
+import { aiRequestRefusal } from './aiPermission'
 
 export const API_ORIGIN = (import.meta.env.VITE_API_URL || 'https://scholarcal.com').replace(/\/$/, '')
 
@@ -52,6 +53,9 @@ async function recoverFromExpiredSession(): Promise<string | null> {
 }
 
 export async function apiJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const refusal = aiRequestRefusal(path, init.method)
+  if (refusal) throw new ApiError(refusal.message, 403, { error: refusal.message, code: refusal.code })
+
   const { data: { session } } = await supabase.auth.getSession()
   let token = session?.access_token ?? null
   if (!token) {

@@ -8,6 +8,7 @@ import { Share } from '@capacitor/share'
 import { SplashScreen } from '@capacitor/splash-screen'
 import type { CalendarEvent, DeepLinkTarget } from '../types'
 import { completeAuthCallback, isAuthCallbackUrl, supabase } from './auth'
+import { completeWalletReturn, isWalletReturnUrl } from './walletSignIn'
 import { apiJson, patchJson, postJson } from './api'
 import { APPROVAL_TAP_EVENT, approvalTapFromLink, approvalTapFromPush, holdApprovalTap } from './approvals'
 import { deepLinkFromPushData, parseDeepLink, pushDetail } from './deepLinks'
@@ -28,7 +29,16 @@ export async function initializeNative(onDeepLink: (target: DeepLinkTarget) => v
   // after the last one. A single rejection therefore used to leave the app
   // frozen on the splash forever, with no timeout and nothing to press — so the
   // splash is dismissed on a failure path too, further down.
+  // WAL-003: Phantom answers a wallet sign-in on scholarcal://wallet/phantom/*.
+  const walletReturn = async (url: string) => {
+    try {
+      await completeWalletReturn(url)
+    } catch (error) {
+      onAuthError(error instanceof Error ? error.message : 'Wallet sign-in failed.')
+    }
+  }
   const urlListener = await App.addListener('appUrlOpen', async ({ url }) => {
+    if (isWalletReturnUrl(url)) { await walletReturn(url); return }
     if (isAuthCallbackUrl(url)) {
       try {
         await completeAuthCallback(url)
@@ -83,7 +93,8 @@ export async function initializeNative(onDeepLink: (target: DeepLinkTarget) => v
   // (scholarcal://record, scholarcal://assistant, ...) arrives as the launch
   // URL, before the appUrlOpen listener existed.
   const launch = await App.getLaunchUrl().catch(() => undefined)
-  if (launch?.url && !isAuthCallbackUrl(launch.url)) {
+  if (launch?.url && isWalletReturnUrl(launch.url)) void walletReturn(launch.url)
+  else if (launch?.url && !isAuthCallbackUrl(launch.url)) {
     const contract = contractLink(launch.url)
     if (contract) holdContract(contract)
     const approval = approvalTapFromLink(launch.url)
@@ -175,6 +186,27 @@ export async function releaseDevicePush() {
   )
   // The same account signing back in must register again.
   pushReregistration.forget()
+  // NTF-026: offline, the server never heard the release. Stop delivery on the phone too.
+  await stopPushDelivery()
+}
+
+/** Ask the OS to stop delivering pushes to this app; the next sign-in registers again. Never throws. */
+async function stopPushDelivery() {
+  await PushNotifications.unregister().catch(() => undefined)
+}
+
+/**
+ * NTF-026: call whenever the app has decided no one is signed in. A session
+ * that was revoked or expired cannot authenticate a release, so the phone
+ * itself stops receiving and clears what it shows. Never call this while a
+ * stored session is only waiting for the network (IOS-017).
+ */
+export async function silenceSignedOutPhone() {
+  if (!isNative) return
+  devicePush.close()
+  pushReregistration.forget()
+  await stopPushDelivery()
+  await clearDeliveredNotifications()
 }
 
 /**

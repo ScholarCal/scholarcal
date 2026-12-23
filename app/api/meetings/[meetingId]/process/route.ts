@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { aiPermissionGate } from '@/lib/privacy/aiConsent'
 import { authenticateRequest, type AuthenticatedRequest } from '@/lib/auth/requestAuth'
 import { isMeetingsV1Enabled } from '@/lib/meetings/featureFlags'
 import { processMeetingArtifacts } from '@/lib/meetings/process'
@@ -28,6 +29,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ mee
     auth = await authenticateRequest(request)
     if (!auth) return NextResponse.json({ error: 'Unauthorized', code: 'AUTH_REQUIRED' }, { status: 401 })
     const { supabase, user } = auth
+    const aiDenied = await aiPermissionGate(user.id)
+    if (aiDenied) return aiDenied
 
     const body = await request.json().catch(() => ({}))
     const parsed = processSchema.safeParse(body)

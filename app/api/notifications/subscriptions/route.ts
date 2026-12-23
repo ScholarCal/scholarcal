@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { authenticateRequest } from '@/lib/auth/requestAuth'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createNotificationSubscriptionSchema, deleteNotificationSubscriptionSchema } from '@/lib/notifications/schema'
 
 export const dynamic = 'force-dynamic'
@@ -24,6 +25,22 @@ export async function GET(request: Request) {
   return NextResponse.json({ success: true, data: data ?? [] })
 }
 
+async function releaseFromOtherAccounts(token: string, userId: string): Promise<boolean> {
+  try {
+    const { error } = await (createAdminClient() as any)
+      .from('notification_subscriptions')
+      .delete()
+      .eq('channel', 'mobile_push')
+      .eq('endpoint', token)
+      .neq('user_id', userId)
+    if (error) console.warn('[push] could not release the phone from other accounts', error.message)
+    return !error
+  } catch (cause) {
+    console.warn('[push] could not release the phone from other accounts', cause instanceof Error ? cause.message : cause)
+    return false
+  }
+}
+
 export async function POST(request: Request) {
   const auth = await authenticateRequest(request)
   if (!auth) {
@@ -46,6 +63,8 @@ export async function POST(request: Request) {
       channel: payload.channel,
       provider: payload.provider ?? null,
       endpoint,
+      ...(payload.channel === 'mobile_push' && payload.provider === 'apns' && payload.installation_id
+        ? { installation_id: payload.installation_id } : {}),
       p256dh: payload.channel === 'web_push' ? payload.keys.p256dh : null,
       auth: payload.channel === 'web_push' ? payload.keys.auth : null,
       device_label: payload.device_label ?? null,
@@ -56,6 +75,13 @@ export async function POST(request: Request) {
 
   if (error) {
     return NextResponse.json({ error: error.message, code: 'SUBSCRIPTION_UPSERT_FAILED' }, { status: 500 })
+  }
+
+  // NTF-026: one phone, one account. If the earlier account's row cannot be
+  // removed, drop this one too and let the app retry, rather than deliver both.
+  if (payload.channel === 'mobile_push' && !(await releaseFromOtherAccounts(endpoint, user.id))) {
+    await (supabase as any).from('notification_subscriptions').delete().eq('user_id', user.id).eq('endpoint', endpoint)
+    return NextResponse.json({ error: 'Could not register this phone.', code: 'TOKEN_TRANSFER_FAILED' }, { status: 503 })
   }
 
   return NextResponse.json({ success: true, data })

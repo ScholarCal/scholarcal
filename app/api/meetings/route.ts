@@ -61,12 +61,17 @@ export async function GET(request: Request) {
 
     let builder = (supabase as any)
       .from('meeting_sessions')
-      .select('id,title,status,started_at,stopped_at,summary_status,recommendations_status,transcript_status', { count: 'exact' })
+      .select('id,title,status,started_at,stopped_at,summary_status,recommendations_status,transcript_status,organization_id', { count: 'exact' })
       .eq('user_id', user.id)
       .order('started_at', { ascending: false })
     if (query.statuses) {
       builder = builder.in('status', query.statuses)
     }
+    // ORG-008: the caller's own meetings tagged with one organization.
+    if (query.organizationId === null) {
+      return NextResponse.json({ error: 'organization_id must be an id' }, { status: 400 })
+    }
+    if (query.organizationId) builder = builder.eq('organization_id', query.organizationId)
 
     const { data, error, count } = await builder.range(query.offset, query.to)
 

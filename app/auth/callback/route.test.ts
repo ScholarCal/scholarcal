@@ -216,4 +216,32 @@ describe('OAuth callback route', () => {
     expect(html).toContain('scholarcal-desktop://auth/callback?provider=google&amp;error=access_denied&amp;error_description=User+cancelled')
     expect(html).toContain('Sign-in didn’t finish')
   })
+
+  it('TC-SEC-016-07: finishes connecting a login in Settings and does not treat it as a sign-up', async () => {
+    mocks.exchangeCodeForSession.mockResolvedValue({
+      data: { user: { email: 'a@example.com', user_metadata: { full_name: 'A' }, identities: [{ provider: 'google' }, { provider: 'github' }] } },
+      error: null,
+    })
+    const response = await GET(new NextRequest(
+      'https://www.scholarcal.com/auth/callback?code=c&provider=github&link=1&returnTo=%2Fdashboard',
+    ))
+    expect(response.headers.get('location')).toBe('https://www.scholarcal.com/settings?tab=account&linked=github')
+    expect(mocks.cookieGet).not.toHaveBeenCalled()
+  })
+
+  it('TC-SEC-016-08: shows a refused connection in Settings, where the signed-in person can read it', async () => {
+    const location = async (query: string) => new URL((await GET(new NextRequest(
+      'https://scholarcal.com/auth/callback?provider=github&link=1&' + query,
+    ))).headers.get('location')!)
+
+    const taken = await location('error=server_error&error_code=identity_already_exists&error_description=Identity+is+already+linked')
+    expect(taken.pathname).toBe('/settings')
+    expect(taken.searchParams.get('link_error')).toBe('identity_already_exists')
+    expect(mocks.exchangeCodeForSession).not.toHaveBeenCalled()
+
+    mocks.exchangeCodeForSession.mockResolvedValue({ data: { user: null }, error: { code: 'bad_code_verifier', message: 'x' } })
+    const failed = await location('code=c')
+    expect(failed.pathname).toBe('/settings')
+    expect(failed.searchParams.get('link_error')).toBe('bad_code_verifier')
+  })
 })

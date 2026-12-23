@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deepLinkFromPushData, parseDeepLink } from './deepLinks'
+import { ORGANIZATION_INVITE_NOTICE, deepLinkFromPushData, parseDeepLink } from './deepLinks'
 
 describe('parseDeepLink', () => {
   it('routes universal event links to the calendar', () => {
@@ -14,6 +14,12 @@ describe('parseDeepLink', () => {
     expect(parseDeepLink('https://scholarcal.com/notes/note-123')).toEqual({ tab: 'notes', entityId: 'note-123' })
     expect(parseDeepLink('scholarcal://notes/note-456')).toEqual({ tab: 'notes', entityId: 'note-456' })
     expect(parseDeepLink('https://scholarcal.com/notes?id=note-789')).toEqual({ tab: 'notes', entityId: 'note-789' })
+  })
+
+  it('TC-ORG-002-P01: routes an organization invitation push to Settings', () => {
+    expect(parseDeepLink('scholarcal://settings/organizations')).toEqual({ tab: 'settings', notice: ORGANIZATION_INVITE_NOTICE })
+    expect(deepLinkFromPushData({ kind: 'organization_invite', deep_link: 'scholarcal://settings/organizations', url: '/settings?tab=organizations' }))
+      .toEqual({ tab: 'settings', notice: ORGANIZATION_INVITE_NOTICE })
   })
 
   it('routes an integration OAuth callback with a success notice', () => {

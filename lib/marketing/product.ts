@@ -56,9 +56,12 @@ function boundedEmbeddings() {
   return new OpenAIEmbeddingProvider(
     key,
     process.env.OPENAI_BASE_URL?.trim() || undefined,
-    (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(800) }),
+    (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(2500) }),
   )
 }
+// The index needs every plain word to match, which a whole question rarely does.
+const anyWord = (query: string) =>
+  (query.match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !/^or$/i.test(word)).join(' or ')
 const embeddings = new Map<string, number[]>()
 export class ProductSearch {
   constructor(
@@ -79,7 +82,7 @@ export class ProductSearch {
       }
     }
     const { data, error } = await this.rpc('search_scholarcal_product', {
-      p_query: query,
+      p_query: vector ? query : anyWord(query),
       p_embedding: vector ? toPgVector(vector) : null,
     })
     if (error || !Array.isArray(data)) throw new Error('Search unavailable')

@@ -4,16 +4,20 @@ export function buildMeetingsQuery({
   limit,
   page,
   hideFailed,
+  organizationId,
 }: {
   limit: number
   page: number
   hideFailed?: boolean
+  /** ORG-008: only meetings tagged with this organization. */
+  organizationId?: string | null
 }): string {
   const params = new URLSearchParams({
     limit: String(limit),
     page: String(page),
   })
   if (hideFailed) params.set('status', ACTIVE_MEETING_STATUSES)
+  if (organizationId) params.set('organization_id', organizationId)
   return params.toString()
 }
 

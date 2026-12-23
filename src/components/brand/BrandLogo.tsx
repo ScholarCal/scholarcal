@@ -68,6 +68,11 @@ export function BrandLogo({
       {markOnly ? null : (
         <span className="font-[family-name:var(--font-brand)] font-semibold tracking-[-0.025em]">
           ScholarCal
+          {/* BRD-TM-001: ™, not ®, until the mark is registered. Hidden from
+              screen readers so links still read as "ScholarCal". */}
+          <sup aria-hidden="true" className="ml-0.5 align-super text-[0.5em] font-medium leading-none tracking-normal">
+            ™
+          </sup>
         </span>
       )}
     </span>

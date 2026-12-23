@@ -1,4 +1,35 @@
 import React, { useState } from 'react'
+import { siteDocument } from '../../../lib/contracts/site'
+import { decodeOrder } from '../../../lib/contracts/quote'
+import { PrintDetails } from './PrintDetails'
+import { QuoteDetails, QuoteForm } from './PrintQuote'
+
+export function ReportBody({ kind, body }: { kind: string; body: string }) {
+  const html = kind === 'deliver' ? siteDocument(body) : null
+  if (!html) return <bdi>{body}</bdi>
+  function download() {
+    if (!html) return
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'index.html'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  return (
+    <>
+      <iframe
+        title="Website preview"
+        sandbox=""
+        srcDoc={html}
+        style={{ width: '100%', height: 'min(55vh, 520px)', border: 0, borderRadius: 12 }}
+      />
+      <button type="button" onClick={download}>
+        Download index.html
+      </button>
+    </>
+  )
+}
 
 export type Terms = {
   task: string
@@ -63,9 +94,11 @@ export function ContractDetail({
     t = current.terms,
     previous = c.versions[c.current_version - 2]?.terms
   const [edit, setEdit] = useState<Terms | null>(null)
-  const [mode, setMode] = useState<'cancel' | 'question' | null>(null)
+  const [mode, setMode] = useState<'cancel' | 'question' | 'quote' | null>(null)
   const [note, setNote] = useState('')
   const action = turn(c, user)
+  const print = decodeOrder(t.deliverable)
+  const quotable = !!print && action === 'answer' && user === c.recipient_user_id
   const post = (path: string, fields: Record<string, unknown>) =>
     void write('/api/contracts' + (path ? '/' + c.id + '/' + path : ''), {
       contract_request_id: crypto.randomUUID(),
@@ -83,8 +116,19 @@ export function ContractDetail({
         <bdi>{t.task}</bdi>
       </h3>
       <p>
-        Return {t.return_method === 'link' ? 'a link' : 'a report'} · <bdi>{t.deliverable}</bdi>
+        Return {t.return_method === 'link' ? 'a link' : 'a report'}
+        {!print && (
+          <>
+            {' '}
+            · <bdi>{t.deliverable}</bdi>
+          </>
+        )}
       </p>
+      {print && <PrintDetails key={print.spec.sha256 + print.spec.scale} spec={print.spec} />}
+      {print?.quote && <QuoteDetails quote={print.quote} />}
+      {quotable && !print?.quote && (
+        <p>No price yet. Send a quote for your contact to approve, or accept without one.</p>
+      )}
       <p>
         Due {format(t.deadline)} · Offer expires {format(t.expiry)}
       </p>
@@ -121,7 +165,7 @@ export function ContractDetail({
               {e.actor_user_id === user ? 'You' : 'Contact'} · {e.kind}
             </strong>
             <br />
-            <bdi>{e.body}</bdi>
+            <ReportBody kind={e.kind} body={e.body!} />
           </p>
         ))}
       {action === 'answer' && c.recipient_has_machine === false && (
@@ -219,6 +263,22 @@ export function ContractDetail({
           </button>
           <button className="primary">Send counter</button>
         </form>
+      ) : mode === 'quote' && print ? (
+        <QuoteForm
+          order={print}
+          back={() => setMode(null)}
+          send={(deliverable) =>
+            post('answer', {
+              action: 'counter',
+              terms: {
+                ...t,
+                deliverable,
+                reply: null,
+                expiry: new Date(Date.now() + 72 * 3600000).toISOString(),
+              },
+            })
+          }
+        />
       ) : mode ? (
         <form
           onSubmit={(event) => {
@@ -246,9 +306,17 @@ export function ContractDetail({
         </form>
       ) : (
         <div>
+          {quotable && (
+            <button className="primary" onClick={() => setMode('quote')}>
+              {print?.quote ? 'Change quote' : 'Send a quote'}
+            </button>
+          )}
           {action === 'answer' && (
             <>
-              <button className="primary" onClick={() => post('answer', { action: 'accept' })}>
+              <button
+                className={quotable && !print?.quote ? undefined : 'primary'}
+                onClick={() => post('answer', { action: 'accept' })}
+              >
                 Accept
               </button>
               <button onClick={() => post('answer', { action: 'decline' })}>Decline</button>

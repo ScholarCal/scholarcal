@@ -1,0 +1,50 @@
+{
+  "id": "2026-12-update",
+  "month": "2026-12",
+  "subject": "What's been happening at ScholarCal",
+  "preheader": "Learn on the go, plan around Canvas deadlines and connect your agent.",
+  "headline": "What's been happening at ScholarCal",
+  "intro": "A project is due Friday. Your lab partner can meet Wednesday. When will you actually have time to build it? Here are three ways to put that question to your calendar.",
+  "sections": [
+    {
+      "title": "What's new in ScholarCal",
+      "body": "Open Learn and press play on a lesson summary. The next one starts automatically, and you can keep listening as you browse. Try the study guides on your way to class.",
+      "link": {
+        "label": "Explore Learn",
+        "url": "https://scholarcal.com/learn"
+      }
+    },
+    {
+      "title": "Learn",
+      "body": "Start with your Canvas deadlines. Pick one assignment and work backward from the due date. Leave a block for a first draft and another for feedback.",
+      "link": {
+        "label": "Plan around Canvas deadlines",
+        "url": "https://scholarcal.com/learn/canvas-study-plan"
+      }
+    },
+    {
+      "title": "Agents & AI",
+      "body": "ScholarCal is built on open protocols. Any agent you authorize can use your calendar. Connect through MCP or REST with read-only access and ask, “Where do I have two free hours before Friday?” You can decide later whether to let it make changes.",
+      "link": {
+        "label": "Connect your agent",
+        "url": "https://scholarcal.com/agents"
+      }
+    },
+    {
+      "title": "For teams",
+      "body": "Building with a team? Explore how an organization can bring calendars, meetings and agent access into one workspace.",
+      "link": {
+        "label": "Explore ScholarCal for Business",
+        "url": "https://scholarcal.com/enterprise"
+      }
+    },
+    {
+      "title": "Join the community",
+      "body": "What would you ask your calendar to do next? Share a study routine, show us what you built or bring a question to Discord.",
+      "link": {
+        "label": "Join Discord",
+        "url": "https://discord.gg/cKxeYm4JDy"
+      }
+    }
+  ]
+}

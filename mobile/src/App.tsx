@@ -17,13 +17,15 @@ import { ApprovalPrompt } from './components/ApprovalPrompt'
 import { AgentJobSheet } from './components/AgentJobSheet'
 import { clearCountdown, registerLiveActivityTokens } from './lib/liveCountdown'
 import { clearSharedNextEvent } from './lib/controlCenter'
-import { initializeNative, reregisterPushOnLaunch } from './lib/native'
+import { initializeNative, reregisterPushOnLaunch, silenceSignedOutPhone } from './lib/native'
 import { apiJson, API_ORIGIN, postJson } from './lib/api'
 import { AccountBackgroundProvider } from '../../src/components/appearance/AccountBackground'
 import { CalendarVisibilityBar } from './components/CalendarVisibilityBar'
 import { SignIn } from './components/SignIn'
 import { OnboardingScreen } from './screens/OnboardingScreen'
 import { shouldShowOnboarding } from './lib/onboardingSteps'
+import { forgetAiConsent, needsAiPermission, readAiConsent, restoreAiConsent, setAiConsent, type AiConsentSettings } from './lib/aiPermission'
+import { AiPermissionScreen } from './screens/AiPermissionScreen'
 import { CalendarScreen } from './screens/CalendarScreen'
 import { TasksScreen } from './screens/TasksScreen'
 import { AssistantScreen } from './screens/AssistantScreen'
@@ -82,8 +84,9 @@ export default function App() {
   // null means "not read yet", which is deliberately distinct from "no intro
   // needed" — guessing either way would flash the intro or silently skip it.
   const [introSettings, setIntroSettings] = useState<
-    { mobile_onboarding_version?: number | null; feed_token?: string | null } | null
+    ({ mobile_onboarding_version?: number | null; feed_token?: string | null } & AiConsentSettings) | null
   >(null)
+  const [aiAnswered, setAiAnswered] = useState(false)
   const [introDone, setIntroDone] = useState(false)
   // Whether the real UITabBar is up. Until it is, the HTML bar renders — and
   // if the native one never comes up, the HTML bar simply stays.
@@ -109,6 +112,9 @@ export default function App() {
    * so the glass bar vanished after the first restart (IOS-012).
    */
   const showingOnboarding = !introDone && shouldShowOnboarding(introSettings)
+  // IOS-028: asked before the intro, because the intro leads to AI features.
+  const showingAiPermission = !aiAnswered && needsAiPermission(introSettings)
+  const showingFullScreenStep = showingAiPermission || showingOnboarding
   const navRef = useRef<HTMLElement>(null)
   // Where the bubble sits while a thumb is down, which is not yet where the app
   // has navigated — the tab only changes when the finger lifts.
@@ -181,6 +187,13 @@ export default function App() {
     reregisterPushOnLaunch()
   }, [user?.id])
 
+  // NTF-026: a session can end without Sign out (revoked, expired, password
+  // changed). `loading` stays true while a stored session waits for the network.
+  useEffect(() => {
+    if (loading || user) return
+    void silenceSignedOutPhone()
+  }, [loading, user?.id])
+
   // NTF-017: register the ActivityKit tokens behind the automatic countdown banner.
   useEffect(() => {
     if (!user || !Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'ios') return
@@ -227,7 +240,7 @@ export default function App() {
     if (!shouldConfigureNativeTabBar({
       signedIn: Boolean(user),
       introSettingsLoaded: introSettings !== null,
-      showingOnboarding,
+      showingOnboarding: showingFullScreenStep,
       platformSupported: nativeTabBarAvailable(),
     })) return
     let active = true
@@ -277,7 +290,7 @@ export default function App() {
       active = false
       listener?.remove()
     }
-  }, [user?.id, introSettings === null, showingOnboarding])
+  }, [user?.id, introSettings === null, showingFullScreenStep])
 
   // Selection and badges follow the app rather than the bar owning them.
   useEffect(() => {
@@ -319,11 +332,18 @@ export default function App() {
       }
       setIntroSettings(null)
       setIntroDone(false)
+      setAiAnswered(false)
+      forgetAiConsent()
       return
     }
     let active = true
-    void apiJson<{ settings?: { mobile_onboarding_version?: number | null; feed_token?: string | null } }>('/api/settings')
-      .then((result) => { if (active) setIntroSettings(result.settings ?? {}) })
+    restoreAiConsent(user.id)
+    void apiJson<{ settings?: { mobile_onboarding_version?: number | null; feed_token?: string | null } & AiConsentSettings }>('/api/settings')
+      .then((result) => {
+        if (!active) return
+        setAiConsent(user.id, readAiConsent(result.settings))
+        setIntroSettings(result.settings ?? {})
+      })
       // A settings read that fails must not trap someone in an intro they have
       // already done, so silence here means "carry on into the app".
       .catch(() => { if (active) setIntroDone(true) })
@@ -424,6 +444,9 @@ export default function App() {
 
   if (loading) return <main className="loading-page"><div className="brand-orb"><LoaderCircle className="spin" /></div><span>{reconnecting ? 'Waiting for a connection to restore your sign-in…' : 'Opening ScholarCal…'}</span></main>
   if (!user) return <SignIn externalError={authError} />
+  if (showingAiPermission) {
+    return <AiPermissionScreen onAnswer={(consent) => { setAiConsent(user.id, consent); setAiAnswered(true) }} />
+  }
   if (showingOnboarding) {
     return <OnboardingScreen
       feedToken={introSettings?.feed_token ?? null}

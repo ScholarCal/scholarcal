@@ -132,6 +132,18 @@ Supabase automatically links OAuth identities that return the same verified
 email. An Apple private-relay address is intentionally a different email and
 therefore is not silently merged with an existing account.
 
+## 7. Connecting several logins to one account (SEC-016)
+
+When the emails differ, people connect a login themselves in **Settings → Account → Sign-in methods**.
+
+1. In Supabase → Authentication → Sign In / Providers, turn on **Allow manual linking**.
+   Until then Connect answers "not turned on yet". Nothing else changes for existing sign-ins.
+2. Check it: sign in the usual way, connect a GitHub login that uses another email, sign out,
+   sign in with GitHub on web and on iPhone. Both must show the same events.
+
+A login that already made its own ScholarCal account cannot be connected to another one.
+On the first day the intro offers to delete that new account; later it needs support.
+
 ## Quick triage
 
 | Symptom | Likely cause |

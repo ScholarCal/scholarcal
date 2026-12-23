@@ -10,7 +10,7 @@ import type { SignInProviderId } from './signinProviders'
  * "callback_error" with nothing to act on, and nothing was logged.
  */
 
-const PROVIDER_NAMES: Record<SignInProviderId, string> = {
+export const PROVIDER_NAMES: Record<SignInProviderId, string> = {
   google: 'Google',
   azure: 'Microsoft',
   apple: 'Apple',

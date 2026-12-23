@@ -16,6 +16,7 @@ import {
   Printer,
   RefreshCw,
   Save,
+  Share2,
   Trash2,
   TriangleAlert,
 } from 'lucide-react'
@@ -48,6 +49,8 @@ const DrawingCanvas = dynamic(() => import('./DrawingCanvas').then((m) => m.Draw
 import { NoteEditor, type NoteEditorHandle } from './NoteEditor'
 import { noteDocumentPlainText, noteDocumentToMarkdown, normalizeNoteDocument } from './noteDocument'
 import type { EditableNote, NoteRecord } from './noteTypes'
+import { NoteShareDialog } from './NoteShareDialog'
+import { isAuthorNote, isReadOnlyNote, sharedBadgeLabel } from './noteSharingUi'
 
 export function noteRecordToEditable(note: NoteRecord): EditableNote {
   const content = normalizeNoteDocument(note.content_json, note.content_markdown ?? '')
@@ -94,6 +97,8 @@ export function NoteWorkspaceEditor({
   onLocalChange,
   onSaved,
   onDelete,
+  organizations = [],
+  onOrganizationChange,
 }: {
   note: NoteRecord
   userScope: string
@@ -101,7 +106,16 @@ export function NoteWorkspaceEditor({
   onLocalChange: (value: EditableNote) => void
   onSaved: (note: NoteRecord) => void
   onDelete: (noteId: string) => Promise<void>
+  /** ORG-007: organizations the author can tag this note with. */
+  organizations?: Array<{ id: string; name: string }>
+  onOrganizationChange?: (noteId: string, organizationId: string | null) => void
 }) {
+  // ORG-007: someone else's note. View shares are read-only; edit shares may
+  // change the title and text only. Only the author pins, tags, deletes, shares.
+  const isAuthor = isAuthorNote(note)
+  const readOnly = isReadOnlyNote(note)
+  const sharedLabel = sharedBadgeLabel(note)
+  const [shareOpen, setShareOpen] = useState(false)
   const [recovery] = useState(() => {
     const serverValue = noteRecordToEditable(note)
     const local = readLocalNoteDraft(userScope, note.id)
@@ -242,6 +256,7 @@ export function NoteWorkspaceEditor({
           <Input
             value={draft.title}
             onChange={(event) => updateDraft((current) => ({ ...current, title: event.target.value }))}
+            readOnly={readOnly}
             className="h-auto flex-1 border-0 bg-transparent px-1 text-lg font-semibold shadow-none focus-visible:ring-0 md:text-xl"
             placeholder="Untitled note"
             maxLength={300}
@@ -251,6 +266,15 @@ export function NoteWorkspaceEditor({
             <StatusIcon className={`h-3 w-3 ${status.spin ? 'animate-spin' : ''}`} />
             {status.text}
           </Badge>
+          {sharedLabel ? (
+            <Badge variant="secondary" className="shrink-0 font-normal" data-testid="shared-note-badge">{sharedLabel}</Badge>
+          ) : null}
+          {isAuthor ? (
+            <Button type="button" size="icon" variant="ghost" aria-label="Share note" onClick={() => setShareOpen(true)}>
+              <Share2 className="h-4 w-4" />
+            </Button>
+          ) : null}
+          {isAuthor ? (
           <Button
             type="button"
             size="icon"
@@ -260,6 +284,7 @@ export function NoteWorkspaceEditor({
           >
             {draft.is_pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
           </Button>
+          ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" size="icon" variant="ghost" aria-label="Download note">
@@ -287,11 +312,24 @@ export function NoteWorkspaceEditor({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          {isAuthor ? (
           <Button type="button" size="icon" variant="ghost" aria-label="Delete note" disabled={deleting} onClick={() => void remove()}>
             {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
           </Button>
+          ) : null}
         </div>
+        {isAuthor ? (
+          <NoteShareDialog
+            noteId={note.id}
+            open={shareOpen}
+            onOpenChange={setShareOpen}
+            organizationId={note.organization_id ?? null}
+            organizations={organizations}
+            onOrganizationChange={(organizationId) => onOrganizationChange?.(note.id, organizationId)}
+          />
+        ) : null}
 
+        {isAuthor ? (
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
           <Input
             value={draft.course_name ?? ''}
@@ -317,6 +355,7 @@ export function NoteWorkspaceEditor({
             aria-label="Tags"
           />
         </div>
+        ) : null}
         <div className="mt-2 flex items-center justify-between sm:hidden">
           <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
             <StatusIcon className={`h-3 w-3 ${status.spin ? 'animate-spin' : ''}`} /> {status.text}
@@ -358,6 +397,8 @@ export function NoteWorkspaceEditor({
       {/* Write and Draw sit side by side rather than in one document: the note
           schema is a strict allowlist with no drawing node, and an Excalidraw
           scene would eat its size ceiling on its own. */}
+      {/* Drawings stay with the author's account, so shared readers see the text only. */}
+      {isAuthor ? (
       <div className="flex items-center gap-1 border-b px-3 py-1.5 md:px-5 print:hidden" role="tablist" data-tour="notes-draw">
         {([['write', 'Write'], ['draw', 'Draw']] as const).map(([value, label]) => (
           <Button
@@ -375,6 +416,7 @@ export function NoteWorkspaceEditor({
           </Button>
         ))}
       </div>
+      ) : null}
 
       {surface === 'draw' ? (
         // Keyed on the note so switching notes cannot show the previous one's
@@ -391,6 +433,7 @@ export function NoteWorkspaceEditor({
           </h1>
           <NoteEditor
             ref={editorRef}
+            editable={!readOnly}
             initialContent={draft.content_json}
             onChange={(contentJson, contentMarkdown) => updateDraft((current) => ({
               ...current,

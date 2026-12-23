@@ -709,6 +709,11 @@ textarea.contacts-input { min-height: 5rem; resize: vertical; }
 .onboarding-note { width: 100%; margin: .6rem 0 0; padding: .6rem .75rem; border-radius: .7rem; background: rgba(111,140,255,.1); border: 1px solid rgba(137,155,255,.25); color: #c7d2fe; font-size: .82rem; line-height: 1.4; }
 .onboarding-actions { display: grid; gap: .5rem; width: 100%; margin-top: 1rem; }
 .onboarding-fineprint { width: 100%; margin: .6rem 0 0; color: #7c8aa4; font-size: .74rem; line-height: 1.4; }
+/* IOS-028: the list of companies must scroll, never clip, on small phones and large text. */
+.ai-permission { justify-content: safe center; }
+.ai-recipients { display: grid; gap: .6rem; width: 100%; margin: .35rem 0; }
+.ai-recipients dt { font-size: .88rem; font-weight: 650; }
+.ai-recipients dd { margin: .1rem 0 0; color: var(--muted); font-size: .82rem; line-height: 1.4; }
 .onboarding-exit { align-self: center; padding: .6rem; border: 0; background: none; color: var(--muted); font-size: .82rem; text-decoration: underline; }
 
 .bottom-tabs[hidden] { display: none; }

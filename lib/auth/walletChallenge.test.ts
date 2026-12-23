@@ -31,7 +31,7 @@ it('WAL-002 keeps Solana case and binds the link owner', async () => {
 it('exposes wallet sign-in and owner linking, including desktop browser completion', async () => {
   const { readFileSync } = await import('node:fs')
   const read = (path: string) => readFileSync(path, 'utf8')
-  expect(read('app/auth/signin/page.tsx')).toContain('<WalletAuth />')
+  expect(read('app/auth/signin/page.tsx')).toContain('<WalletAuth buttonClassName=')
   expect(read('src/components/settings/AccountSettings.tsx')).toContain('<WalletAuth link />')
   expect(read('electron/preload.js')).toContain("ipcRenderer.invoke('wallet:open'")
   expect(read('electron/main.js')).toContain("shell.openExternal(origin + '/auth/wallet#'")

@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/providers/AuthProvider'
 import { resolveUserDisplayName } from '@/lib/auth/authUser'
 import { WalkthroughCard, type ScreenStepProps } from '../WalkthroughCard'
+import { ExistingAccountPrompt } from '../parts/ExistingAccountPrompt'
 import { BirthdayFields, birthdayInputState } from '../parts/BirthdayFields'
 
 /**
@@ -107,6 +108,7 @@ export function AgentGreetingStep({ nav }: ScreenStepProps) {
           onShare={setShare}
         />
       </div>
+      <ExistingAccountPrompt user={user} />
       {error ? <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p> : null}
     </WalkthroughCard>
   )

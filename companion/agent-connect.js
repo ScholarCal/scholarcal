@@ -137,8 +137,26 @@ class ClaudeCodeTarget {
   }
 }
 
+/**
+ * The names the search path goes by in an environment. Windows ignores case and
+ * usually says `Path`, but a plain copy of process.env does not. Sorted, because
+ * Node keeps the first of several spellings when it starts a program.
+ */
+function searchPathKeys(env, platform) {
+  return platform === 'win32' ? Object.keys(env).filter(key => key.toUpperCase() === 'PATH').sort() : ['PATH']
+}
+
+function searchPath(env, platform) { return String(env[searchPathKeys(env, platform)[0]] || '') }
+
+/** A copy of an environment with one search path, under one name. */
+function withSearchPath(env, platform, value) {
+  const copy = { ...env }
+  for (const key of searchPathKeys(env, platform)) delete copy[key]
+  return { ...copy, PATH: value }
+}
+
 function findCommandIn({ fs, env = process.env, platform = process.platform, home = os.homedir() }) {
-  const dirs = String(env.PATH || '').split(path.delimiter)
+  const dirs = searchPath(env, platform).split(path.delimiter)
   if (platform === 'win32') dirs.push(path.join(env.APPDATA || '', 'npm'), path.join(home, '.local', 'bin'))
   else dirs.push('/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.local', 'bin'), path.join(home, '.claude', 'local'), path.join(home, '.npm-global', 'bin'), path.join(home, '.bun', 'bin'))
   const exts = platform === 'win32' ? ['.cmd', '.exe'] : ['']
@@ -186,4 +204,4 @@ function describeResults(results) {
   return lines.join('\n') + restart
 }
 
-module.exports = { AGENT_TARGETS, AgentConnector, ClaudeCodeTarget, ClaudeDesktopTarget, CodexTarget, MARKER, describeResults, findCommandIn, stdioEntry }
+module.exports = { AGENT_TARGETS, AgentConnector, ClaudeCodeTarget, ClaudeDesktopTarget, CodexTarget, MARKER, describeResults, findCommandIn, searchPath, withSearchPath, stdioEntry }

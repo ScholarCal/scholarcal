@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { BlogPostRepository, parseBlogPage } from '@/lib/blog/posts'
+import { LessonCard } from '@/components/marketing/learn/LessonCard'
+import { previews } from '@/lib/learn/library'
 import { BLOG_DESCRIPTION, BLOG_FEED_ALTERNATES, BLOG_TITLE } from '@/lib/blog/feed'
 
 // Server-rendered from blog_posts on request, so a row the publisher inserts
@@ -67,6 +69,18 @@ export default async function BlogIndexPage({ searchParams }: BlogIndexProps) {
           ))}
         </div>
       )}
+
+      {page <= 1 ? (
+        <section className="mt-16" aria-labelledby="blog-learn">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 id="blog-learn" className="text-xl font-semibold">Articles and guides</h2>
+            <Link href="/learn" className="text-sm font-medium text-primary underline underline-offset-4">See all in Learn</Link>
+          </div>
+          <div className="mt-6 grid gap-6 sm:grid-cols-2">
+            {previews.slice(0, 4).map((lesson) => <LessonCard key={lesson.slug} lesson={lesson} heading="h3" />)}
+          </div>
+        </section>
+      ) : null}
 
       {totalPages > 1 ? (
         <nav className="mt-16 flex items-center justify-between text-sm" aria-label="Blog pages">

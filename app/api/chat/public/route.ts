@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
               handoff = async () => {
                 await Promise.allSettled([
                   store.notify(turn.id),
-                  ...(process.env.ANTHROPIC_API_KEY ? [agent.live()] : []),
+                  ...(process.env.OPENAI_API_KEY ? [agent.live()] : []),
                 ])
                 await store.recover(next)
               }

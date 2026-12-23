@@ -323,7 +323,7 @@ export function createScholarCalMcpServer(client: ScholarCalToolClient) {
 
   registerTool('create_event', {
     title: 'Create exact event',
-    description: 'Create a ScholarCal event when exact ISO start and end instants are known. Target a calendar with calendar_id from list_calendars (default "personal"). For a repeating block pass recurrence_rule (FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with COUNT or UNTIL; only YEARLY may leave both out to repeat with no end) instead of creating each occurrence. Do not force a conflict without explicit user approval.',
+    description: 'Create a ScholarCal event when exact ISO start and end instants are known. Target a calendar with calendar_id from list_calendars (default "personal"). For a repeating block pass recurrence_rule (FREQ=DAILY|WEEKLY|MONTHLY|YEARLY with COUNT or UNTIL; only YEARLY may leave both out to repeat with no end) instead of creating each occurrence. Do not force a conflict without explicit user approval. This writes only to the owner\'s own calendars and notifies nobody: to meet with another person (a contact, "with <name or email>"), use request_meeting_with_contact instead.',
     inputSchema: {
       title: z.string().min(1).max(255),
       description: z.string().optional(),
@@ -342,6 +342,71 @@ export function createScholarCalMcpServer(client: ScholarCalToolClient) {
     body: JSON.stringify(input),
   }))
 
+  registerTool('request_meeting_with_contact', {
+    title: 'Request a meeting with a contact',
+    description: 'Ask another ScholarCal user (a contact, by name or email) for a meeting. Their agent receives the request and they accept, pick another offered time or decline; the meeting lands on both calendars only once they accept. Use this, not create_event, whenever the meeting is with someone else. Times are only ever offered where the owner is free. Give preferred_dates (YYYY-MM-DD) and optionally exact_time (24-hour HH:MM in the owner\'s time zone) or preferred_time_of_day. status "sent" means delivered and waiting on them; "not_sent" means nothing was delivered (read reason). Never sends email.',
+    inputSchema: {
+      contact: z.string().trim().min(1).max(320),
+      title: z.string().trim().min(1).max(255),
+      duration_minutes: z.number().int().min(5).max(480),
+      preferred_dates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(14).optional(),
+      exact_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+      preferred_time_of_day: z.enum(['morning', 'afternoon', 'evening', 'night', 'any']).optional(),
+      location: z.string().trim().max(500).optional(),
+      conferencing: z.enum(['meet', 'zoom', 'teams']).optional(),
+      message: z.string().trim().max(2000).optional(),
+      idempotency_key: z.string().uuid(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  }, async (input) => client('/api/public/v1/meeting-requests', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  }))
+
+  registerTool('assign_event', {
+    title: 'Assign someone to an organization event',
+    description: 'Assign an accepted member of the event\'s organization (user id, email or saved contact name) to an event on an organization calendar, as reviewer (default), worker or attendee, with instructions. Pass depends_on_event_id (e.g. the agent job event) to book a review that becomes ready when that job is marked done with set_event_work_status. Notifies the assignee in-app and by push, never by email. Re-assigning the same person and role updates the instructions and only re-notifies when they changed. Only editors of the organization calendar may assign.',
+    inputSchema: {
+      event_id: z.string().uuid(),
+      assignee: z.string().trim().min(1).max(320),
+      role: z.enum(['reviewer', 'worker', 'attendee']).optional(),
+      instructions: z.string().max(4000).optional(),
+      depends_on_event_id: z.string().uuid().optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  }, async ({ event_id, ...body }) => client(`/api/public/v1/events/${encodeURIComponent(event_id)}/assignments`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  }))
+
+  registerTool('list_assignments', {
+    title: 'List assignments',
+    description: 'With event_id: that event\'s assignees (role, status, instructions) plus its work item and the links of any job a review waits on. Without event_id: the owner\'s own assignments ("assigned to me"), open and upcoming first; include_done adds finished and declined ones.',
+    inputSchema: {
+      event_id: z.string().uuid().optional(),
+      include_done: z.boolean().optional(),
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  }, async ({ event_id, include_done }) => event_id
+    ? client(`/api/public/v1/events/${encodeURIComponent(event_id)}/assignments`, { method: 'GET' })
+    : client(`/api/public/v1/assignments${include_done ? '?include_done=1' : ''}`, { method: 'GET' }))
+
+  registerTool('set_event_work_status', {
+    title: 'Set event work status',
+    description: 'Record the work status of an event (e.g. an agent job): scheduled, in_progress, done or failed, with an optional summary, up to 20 http(s) result links (PRs) and a job_ref. Setting status done with links notifies reviewers waiting on that event (in-app and push, once each) that their review is ready, with the links. Repeating the same done call notifies nobody again. Only editors of the event\'s calendar may set it.',
+    inputSchema: {
+      event_id: z.string().uuid(),
+      status: z.enum(['scheduled', 'in_progress', 'done', 'failed']),
+      summary: z.string().max(4000).optional(),
+      links: z.array(z.string().url()).max(20).optional(),
+      job_ref: z.string().max(200).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  }, async ({ event_id, ...body }) => client(`/api/public/v1/events/${encodeURIComponent(event_id)}/work`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  }))
+
   registerTool('list_calendars', {
     title: 'List calendars',
     description: 'List calendars events can be written to: "personal" (the default) and every ScholarCal shared calendar the owner owns or has joined, with role and writable flag.',
@@ -351,14 +416,52 @@ export function createScholarCalMcpServer(client: ScholarCalToolClient) {
 
   registerTool('create_calendar', {
     title: 'Create calendar',
-    description: 'Create a calendar owned by the owner (e.g. "Business" for agent work). Idempotent by name: an existing calendar with the same name is returned with created=false.',
+    description: 'Create a calendar owned by the owner (e.g. "Business" for agent work). Idempotent by name: an existing calendar with the same name is returned with created=false. Pass organization_id (from list_organizations; the owner must be an owner or admin there) to make it an organization calendar that every member can edit.',
     inputSchema: {
       name: z.string().trim().min(1).max(100),
       color: z.string().regex(/^#[0-9a-fA-F]{3,8}$/).optional(),
       description: z.string().max(500).optional(),
+      organization_id: z.string().uuid().optional(),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   }, async (input) => client('/api/public/v1/calendars', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  }))
+
+  // ORG-010: organizations (docs/spec/organizations.md).
+  registerTool('list_organizations', {
+    title: 'List organizations',
+    description: 'List the owner\'s organizations with their role (owner, admin, member) and member count. pending=true means an invitation the owner has not accepted yet; only the owner can accept it, in the app.',
+    inputSchema: {},
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+  }, async () => client('/api/public/v1/organizations', { method: 'GET' }))
+
+  registerTool('create_organization', {
+    title: 'Create organization',
+    description: 'Create an organization (a named group of ScholarCal users that shares calendars) owned by the owner. Idempotent by name: an organization the owner already owns with that name is returned with created=false.',
+    inputSchema: {
+      name: z.string().trim().min(1).max(80),
+      description: z.string().max(1000).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  }, async (input) => client('/api/public/v1/organizations', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  }))
+
+  registerTool('invite_organization_member', {
+    title: 'Invite to organization',
+    description: 'Invite by email, saved contact or user_id (exactly one). Sends required email with a seven-day link. Existing accounts also get in-app and push notices. Only owners may invite owners. Viewer is Read-only.',
+    inputSchema: {
+      organization_id: z.string().uuid(),
+      email: z.string().email().optional(),
+      contact: z.string().trim().min(1).max(320).optional(),
+      user_id: z.string().uuid().optional(),
+      role: z.enum(['owner', 'admin', 'member', 'viewer']).optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  }, async ({ organization_id, ...input }) => client(`/api/public/v1/organizations/${encodeURIComponent(organization_id)}/members`, {
     method: 'POST',
     body: JSON.stringify(input),
   }))
@@ -618,11 +721,15 @@ export function createScholarCalMcpServer(client: ScholarCalToolClient) {
     tags: z.array(z.string().trim().min(1).max(64)).max(50).optional(),
     pinned: z.boolean().optional(),
     client_mutation_id: z.string().uuid().optional(),
+    organization_id: z.string().uuid().nullable().optional()
+      .describe('Tag the note with an organization the owner is an accepted member of (every member can read it); null clears it.'),
+    linked_event_id: z.string().uuid().nullable().optional()
+      .describe('Link the note to a calendar event the owner can see (a writeup). On an organization calendar the note defaults to that organization.'),
   }
 
   registerTool('create_note', {
     title: 'Create a note',
-    description: 'Save a private note for the key owner. Requires agent:write. Provide markdown or a TipTap content_json document. Reuse client_mutation_id for a retry.',
+    description: 'Save a private note for the key owner. Requires agent:write. Provide markdown or a TipTap content_json document. Reuse client_mutation_id for a retry. Optional organization_id tags it for an organization (members can read it); linked_event_id makes it a writeup for an event the owner can see.',
     inputSchema: noteFields,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
   }, async ({ pinned, ...input }) => client('/api/public/v1/notes', {
@@ -643,6 +750,28 @@ export function createScholarCalMcpServer(client: ScholarCalToolClient) {
     method: 'PATCH',
     body: JSON.stringify({ ...input, is_pinned: pinned }),
   }))
+
+  registerTool('share_note', {
+    title: 'Share a note',
+    description: 'Share one of the owner\'s notes with up to 50 ScholarCal users at once, or stop sharing it. Each recipient is a user id, an email, or a saved contact name, with view or edit permission. Accounts must already exist; nobody is emailed (recipients get an in-app notice and a push). Returns one result per recipient: shared, updated, already_shared, not_found, ambiguous or self, so one unknown name never blocks the rest. Only the note\'s author can share. Requires agent:write.',
+    inputSchema: {
+      note_id: z.string().uuid(),
+      recipients: z.array(z.object({
+        recipient: z.string().trim().min(1).max(320).describe('User id, email, or saved contact name'),
+        permission: z.enum(['view', 'edit']).optional(),
+      })).min(1).max(50).optional(),
+      permission: z.enum(['view', 'edit']).optional().describe('Default permission for recipients that omit theirs (view)'),
+      revoke_user_id: z.string().uuid().optional().describe('Stop sharing with this user instead of sharing'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  }, async ({ note_id, recipients, permission, revoke_user_id }) => {
+    const path = `/api/public/v1/notes/${encodeURIComponent(note_id)}/shares`
+    if (revoke_user_id) {
+      return client(`${path}?shared_with_user_id=${encodeURIComponent(revoke_user_id)}`, { method: 'DELETE' })
+    }
+    if (!recipients?.length) return client(path, { method: 'GET' })
+    return client(path, { method: 'POST', body: JSON.stringify({ recipients, ...(permission ? { permission } : {}) }) })
+  })
 
   registerTool('send_flashcards', {
     title: 'Send a flashcard deck to the desktop companion',

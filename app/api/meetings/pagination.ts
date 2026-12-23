@@ -4,6 +4,8 @@ export type MeetingsQuery = {
   offset: number
   to: number
   statuses: string[] | null
+  /** ORG-008: undefined = no filter; null = an invalid id was given. */
+  organizationId?: string | null
 }
 
 function parsePositiveInt(value: string | null, fallback: number): number {
@@ -20,7 +22,13 @@ export function parseMeetingsQuery(searchParams: URLSearchParams): MeetingsQuery
     ? statusParam.split(',').map((status) => status.trim()).filter(Boolean)
     : null
 
+  const orgParam = searchParams.get('organization_id')
+  const organizationId = orgParam
+    ? (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orgParam) ? orgParam : null)
+    : undefined
+
   return {
+    ...(organizationId !== undefined ? { organizationId } : {}),
     limit,
     page,
     offset,

@@ -289,6 +289,29 @@ it('AST-061/062 preserves failed receipts without tool output or credentials', a
 })
 
 describe('production incident replay', () => {
+  const heap = 'A heap is a tree-shaped data structure. A priority queue is the behavior it is often used to build.'
+  it.each(['missing', 'loose'])('AST-076 answers a study question even when the model adds %s timing', async kind => {
+    const reply = await ask("what's the difference between a heap and a priority queue",
+      { action: 'answer', text: heap, sources: [] }, { kind }, 'Hi!')
+    expect(reply.stage).toBe('answer')
+    expect(reply.assistant_message).not.toMatch(/what (?:day and )?time|I suggest/i)
+    expect(reply.time_options).toBeUndefined()
+    expect(fixture.create).not.toHaveBeenCalled()
+  })
+  it('AST-076 keeps an email draft', async () => {
+    const reply = await ask('Draft an email to my professor about the exam',
+      { action: 'draft_email', to: 'prof@example.edu', subject: 'Exam', body: 'Hello' }, { kind: 'missing' }, 'Hi!')
+    expect(reply.stage).toBe('email_draft')
+  })
+  it('AST-076 greets back without asking for a time', async () => {
+    const reply = await ask('hey', { action: 'greet' }, { kind: 'missing' }, 'Hi!')
+    expect(reply.assistant_message).toBe('Here is the plan')
+    expect(reply.time_options).toBeUndefined()
+  })
+  it('AST-076 still asks for the time of an event that has none', async () => {
+    const reply = await ask('Add standup tomorrow', { action: 'ask_clarification', missing_fields: ['start_time'] }, { kind: 'missing' }, 'Hi!')
+    expect(reply.assistant_message).toMatch(/What (?:day and )?time/)
+  })
   it('AST-8833 never suggests a morning slot for a night conversation', async () => {
     const reply = await ask('I just added Aaliyah and wanna schedule some time to talk to her in the nights.', {
       action: 'ask_clarification', missing_fields: ['start_time'], time_options: [{ date: '2032-01-07', start_time: '11:30' }],

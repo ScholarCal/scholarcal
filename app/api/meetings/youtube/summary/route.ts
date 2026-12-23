@@ -1,3 +1,4 @@
+import { aiPermissionGate } from '@/lib/privacy/aiConsent'
 import { CreditError, type CreditHold, reserveCredits, videoGate } from '@/lib/credits/live'
 import { NextResponse } from 'next/server'
 import { isVideoSummariesEnabledOnServer, VIDEO_SUMMARIES_DISABLED_BODY } from '@/lib/videos/featureFlags'
@@ -34,6 +35,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized', code: 'YOUTUBE_SUMMARY_UNAUTHORIZED' }, { status: 401 })
     }
     const { supabase, user } = auth
+    const aiDenied = await aiPermissionGate(user.id)
+    if (aiDenied) return aiDenied
 
     const body = await request.json().catch(() => null)
     const parsed = schema.safeParse(body)

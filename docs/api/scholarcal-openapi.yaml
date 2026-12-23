@@ -82,6 +82,8 @@ paths:
         - { in: query, name: include_archived, required: false, schema: { type: string, enum: ['true', 'false'] } }
         - { in: query, name: pinned, required: false, schema: { type: string, enum: ['true', 'false'] } }
         - { in: query, name: has_recording, required: false, schema: { type: string, enum: ['true', 'false'] } }
+        - { in: query, name: view, required: false, description: "shared = notes other people shared with the owner or tagged with one of the owner's organizations (each with author and access); default mine", schema: { type: string, enum: [mine, shared] } }
+        - { in: query, name: organization_id, required: false, description: Notes tagged with this organization (the owner must be an accepted member; 403 otherwise), schema: { type: string, format: uuid } }
       responses:
         '200': { description: "{ success, notes, count, page, limit }" }
         '400': { description: Validation failed (unknown query parameters are rejected) }
@@ -112,7 +114,7 @@ paths:
       operationId: getPublicNote
       tags: [Public API]
       summary: Read one note with its body (agent:read)
-      description: A note that is not the key owner's is 404, the same as a missing one.
+      description: "Also returns notes shared with the key owner or tagged with one of their organizations, with `access` ({ role: author|edit|view, via, can_edit, can_share }) and `author`. Any other note is 404, the same as a missing one."
       security: [{ scholarCalApiKey: [] }]
       parameters:
         - { in: path, name: noteId, required: true, schema: { type: string, format: uuid } }
@@ -141,10 +143,65 @@ paths:
         '200': { description: Updated note or replayed mutation }
         '400': { description: Invalid input }
         '401': { description: Unauthorized }
-        '403': { description: Agent writes forbidden }
-        '404': { description: Note not found }
+        '403': { description: "Agent writes forbidden, a view-only share, a shared editor changing more than title/content, or ORG_NOT_MEMBER" }
+        '404': { description: Note not found (or EVENT_NOT_ACCESSIBLE for linked_event_id) }
         '409': { description: Version or mutation conflict }
         '503': { description: Agent policy unavailable }
+  /api/public/v1/notes/{noteId}/shares:
+    parameters:
+      - { in: path, name: noteId, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listPublicNoteShares
+      tags: [Public API]
+      summary: List who a note is shared with (agent:read)
+      description: Only the note's author. 403 for someone it is shared with, 404 otherwise.
+      security: [{ scholarCalApiKey: [] }]
+      responses:
+        '200': { description: "{ success, shares: [{ id, shared_with_user_id, permission, name, email, created_at }] }" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Not the note's author, or agent:read scope required }
+        '404': { description: NOTE_NOT_FOUND }
+    post:
+      operationId: sharePublicNote
+      tags: [Public API]
+      summary: Share a note with one or many ScholarCal users (agent:write)
+      description: "Up to 50 recipients per call, each a user id, email or saved contact name with view or edit. Accounts must already exist; nobody is emailed (in-app notice + push only). Each recipient gets its own result (shared, updated, already_shared, not_found, ambiguous, self), so one unknown name never fails the batch. Idempotent per (note, recipient). Author only. MCP: share_note."
+      security: [{ scholarCalApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [recipients]
+                  properties:
+                    recipients:
+                      type: array
+                      minItems: 1
+                      maxItems: 50
+                      items: { $ref: '#/components/schemas/NoteShareRecipient' }
+                    permission: { type: string, enum: [view, edit], description: Default for recipients that omit theirs }
+                - { $ref: '#/components/schemas/NoteShareRecipient' }
+      responses:
+        '200': { description: "{ success, results: [{ recipient, status, user_id?, name?, permission?, share_id?, message? }], shared }" }
+        '400': { description: NOTE_SHARE_INVALID }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Not the note's author, or agent:write scope required }
+        '404': { description: NOTE_NOT_FOUND }
+    delete:
+      operationId: unsharePublicNote
+      tags: [Public API]
+      summary: Stop sharing a note with one user (agent:write)
+      security: [{ scholarCalApiKey: [] }]
+      parameters:
+        - { in: query, name: shared_with_user_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "{ success, revoked }" }
+        '400': { description: NOTE_SHARE_INVALID }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Not the note's author, or agent:write scope required }
+        '404': { description: NOTE_NOT_FOUND }
   /api/public/v1/hardware/devices:
     get:
       operationId: list_hardware_devices
@@ -289,6 +346,7 @@ paths:
                 color: { type: string, pattern: '^#[0-9a-fA-F]{3,8}$', default: '#6366f1' }
                 description: { type: string, maxLength: 500 }
                 calendar_type: { type: string, enum: [personal, collaborative, work], default: personal }
+                organization_id: { type: string, format: uuid, description: "ORG-003: make it an organization calendar; the key's user must be an owner or admin of that organization. Read-only members get viewer access, others editor or owner." }
       responses:
         '201':
           description: Created
@@ -303,6 +361,105 @@ paths:
         '400': { description: Validation failed }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: "agent:write scope required" }
+  /api/public/v1/organizations:
+    get:
+      tags: [Public API]
+      summary: List the owner's organizations (agent:read)
+      description: Organizations the key's user belongs to, with their role and accepted member count. pending=true marks an invitation they have not accepted yet. MCP list_organizations.
+      security: [{ scholarCalApiKey: [] }]
+      responses:
+        '200':
+          description: Organizations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: { const: true }
+                  data: { type: array, items: { $ref: '#/components/schemas/OrganizationSummary' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "agent:read scope required" }
+    post:
+      tags: [Public API]
+      summary: Create an organization, idempotent by name (agent:write)
+      description: Creates an organization owned by the key's user, who becomes its owner. An organization they already own with the same name (case- and whitespace-insensitive) is returned with 200 and created=false. MCP create_organization.
+      security: [{ scholarCalApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                description: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, created, data]
+                properties:
+                  success: { const: true }
+                  created: { type: boolean }
+                  data: { $ref: '#/components/schemas/OrganizationSummary' }
+        '200': { description: Existing organization with that name returned (created=false) }
+        '400': { description: Validation failed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "agent:write scope required" }
+  /api/public/v1/organizations/{id}/members:
+    post:
+      tags: [Public API]
+      summary: Invite anyone to an organization by email
+      description: Give exactly one of email, saved contact name (contact) or user_id. Owners and admins send required email with a seven-day link. Existing accounts also get in-app and push notices. New users sign up with the same email. Viewer is Read-only. Repeating an open invite updates the role without another email. Only owners manage owner invitations. MCP invite_organization_member requires agent:write.
+      security: [{ scholarCalApiKey: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              oneOf:
+                - required: [email]
+                - required: [contact]
+                - required: [user_id]
+              properties:
+                user_id: { type: string, format: uuid }
+                email: { type: string, format: email }
+                contact: { type: string, minLength: 1, maxLength: 320 }
+                role: { type: string, enum: [owner, admin, member, viewer], default: member, description: Only owners may invite an owner. }
+      responses:
+        '429': { description: Invite rate limit reached }
+        '502': { description: Delivery failed. Use Resend in Settings. }
+        '201':
+          description: Invited
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, member, created, notified]
+                properties:
+                  success: { const: true }
+                  created: { type: boolean }
+                  notified: { type: boolean, description: In-app and push notices queued for an existing account }
+                  invitation_id: { type: string, format: uuid }
+                  email_sent: { type: boolean }
+                  member: { $ref: '#/components/schemas/OrganizationMember' }
+        '200': { description: Already invited (created=false) }
+        '400': { description: Validation failed, or inviting yourself }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "agent:write scope required, or the key's user is not an owner/admin of the organization" }
+        '404': { description: "Organization not found (or not yours), USER_NOT_FOUND (unknown user_id) or CONTACT_NOT_FOUND" }
+        '409': { description: ALREADY_MEMBER or CONTACT_AMBIGUOUS (candidates listed) }
+        '422': { description: CONTACT_HAS_NO_EMAIL }
   /api/public/v1/schedule-imports:
     post:
       operationId: importScheduleFile
@@ -438,6 +595,21 @@ paths:
         '403': { description: "agent:write scope required, or calendar_id is read-only for the owner" }
         '404': { description: calendar_id is not a calendar the owner can access }
         '409': { description: "Time conflict; body includes conflicts. Retry with force only with explicit user approval." }
+  /api/public/v1/events/{eventId}/notes:
+    parameters:
+      - { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listPublicEventNotes
+      tags: [Public API]
+      summary: Notes linked to an event that the owner can read (agent:read)
+      description: Writeups (notes.linked_event_id) the key owner can read; their own, shared with them, or tagged with their organization. 404 when the owner cannot see the event. Create one with POST /api/public/v1/notes and linked_event_id.
+      security: [{ scholarCalApiKey: [] }]
+      responses:
+        '200': { description: "{ success, notes: [{ ...note, access, author, shared }] }" }
+        '400': { description: Invalid event id }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: agent:read scope required }
+        '404': { description: EVENT_NOT_ACCESSIBLE }
   /api/public/v1/events/{eventId}:
     parameters:
       - { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -513,6 +685,142 @@ paths:
         '403': { description: "Missing agent:write or read-only shared calendar" }
         '404': { description: "Not found or not the owner's" }
         '409': { description: "EVENT_VERSION_CONFLICT or COMMAND_IN_PROGRESS" }
+  /api/public/v1/events/{eventId}/assignments:
+    get:
+      tags: [Public API]
+      summary: List an event's assignments and work item
+      description: "Assignees (role, status, instructions, names) of an event plus its work item, and the work item (links) of any event a review waits on. Visible to calendar members and accepted members of the event's organization; others get 404. Pass options=1 to add assignee_options (accepted organization members) when the caller can assign. Requires agent:read."
+      security: [{ scholarCalApiKey: [] }]
+      parameters:
+        - { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: options, in: query, required: false, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: "data: { event_id, organization_id, can_assign, can_set_work, work, assignments[], assignee_options? }" }
+        '400': { description: Invalid event id }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: agent:read scope required }
+        '404': { description: EVENT_NOT_FOUND }
+    post:
+      tags: [Public API]
+      summary: Assign an organization member to an event
+      description: "Assigns an accepted member of the event's organization (user id, email or saved contact name) as reviewer (default), worker or attendee, with instructions up to 4000 characters. Only editors of an organization calendar may assign. depends_on_event_id must be an event the caller can access in the same organization; the assignment starts waiting (or ready when that event's work is already done) and becomes ready when that work is marked done. Idempotent on (event, assignee, role): repeating updates the instructions and re-notifies only when they changed. The assignee is notified in-app and by push, never by email or SMS. Requires agent:write."
+      security: [{ scholarCalApiKey: [] }]
+      parameters:
+        - { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [assignee]
+              properties:
+                assignee: { type: string, maxLength: 320, description: "User id, email, or saved contact name" }
+                role: { type: string, enum: [reviewer, worker, attendee], default: reviewer }
+                instructions: { type: string, maxLength: 4000, nullable: true }
+                depends_on_event_id: { type: string, format: uuid, nullable: true }
+      responses:
+        '200': { description: "Existing assignment updated (created: false); notified says whether a notice was queued" }
+        '201': { description: Assignment created and the assignee notified }
+        '400': { description: "VALIDATION_FAILED, EVENT_NOT_IN_ORGANIZATION, DEPENDS_ON_INVALID, INSTRUCTIONS_TOO_LONG" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "agent:write scope required, ASSIGN_FORBIDDEN (viewer), ASSIGNEE_NOT_MEMBER, ASSIGNEE_INVITE_PENDING" }
+        '404': { description: "EVENT_NOT_FOUND or ASSIGNEE_NOT_FOUND" }
+        '409': { description: ASSIGNEE_AMBIGUOUS }
+    delete:
+      tags: [Public API]
+      summary: Remove an assignment from an event
+      description: "Editors of the organization calendar remove an assignment. Requires agent:write."
+      security: [{ scholarCalApiKey: [] }]
+      parameters:
+        - { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: assignment_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Removed }
+        '400': { description: Validation failed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "agent:write scope required or ASSIGN_FORBIDDEN" }
+        '404': { description: "EVENT_NOT_FOUND or ASSIGNMENT_NOT_FOUND" }
+  /api/public/v1/events/{eventId}/work:
+    get:
+      tags: [Public API]
+      summary: Read an event's work status
+      description: "The event's work item (status, summary, links, job_ref, completed_at) or null. Requires agent:read."
+      security: [{ scholarCalApiKey: [] }]
+      parameters:
+        - { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "data: work item or null" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: EVENT_NOT_FOUND }
+    post:
+      tags: [Public API]
+      summary: Set an event's work status and result links
+      description: "Records status (scheduled, in_progress, done, failed), an optional summary (4000 characters), up to 20 http(s) links (deduplicated; anything else is 400 INVALID_LINK) and a job_ref. Omitted fields keep their value. Editors of the event's calendar may set it (the owner too, for a personal event). When the status becomes done, every assignment waiting on this event becomes ready and each assignee gets one in-app and push 'Ready for review' notice with the summary and links; repeating the call notifies nobody twice. Requires agent:write."
+      security: [{ scholarCalApiKey: [] }]
+      parameters:
+        - { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, enum: [scheduled, in_progress, done, failed] }
+                summary: { type: string, maxLength: 4000, nullable: true }
+                links:
+                  type: array
+                  maxItems: 20
+                  items:
+                    oneOf:
+                      - { type: string, format: uri }
+                      - { type: object, required: [url], properties: { url: { type: string, format: uri }, label: { type: string, maxLength: 200 } } }
+                job_ref: { type: string, maxLength: 200, nullable: true }
+      responses:
+        '200': { description: "data: work item; readied: number of reviews made ready by this call" }
+        '400': { description: "VALIDATION_FAILED, INVALID_LINK, TOO_MANY_LINKS" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "agent:write scope required or WORK_FORBIDDEN" }
+        '404': { description: EVENT_NOT_FOUND }
+  /api/public/v1/assignments:
+    get:
+      tags: [Public API]
+      summary: List the owner's assignments
+      description: "Assignments made to the key's owner in organizations they still belong to, open and upcoming first, with each event's title and time and the work item (links) of the job a review waits on. include_done=1 adds done and declined ones. Requires agent:read."
+      security: [{ scholarCalApiKey: [] }]
+      parameters:
+        - { name: include_done, in: query, required: false, schema: { type: string, enum: ['1', 'true'] } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200 } }
+      responses:
+        '200': { description: "data: assignments with event { id, title, start_time, end_time, all_day }" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: agent:read scope required }
+    patch:
+      tags: [Public API]
+      summary: Set the owner's own assignment status
+      description: "The assignee marks their own assignment in_progress, done or declined. Requires agent:write."
+      security: [{ scholarCalApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, status]
+              properties:
+                id: { type: string, format: uuid }
+                status: { type: string, enum: [in_progress, done, declined] }
+      responses:
+        '200': { description: Updated assignment }
+        '400': { description: Validation failed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: agent:write scope required }
+        '404': { description: ASSIGNMENT_NOT_FOUND }
   /api/public/v1/calendar/availability:
     get:
       tags: [Public API]
@@ -547,6 +855,40 @@ paths:
       responses:
         '201': { description: Proposal created }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/public/v1/meeting-requests:
+    post:
+      tags: [Public API]
+      summary: Request a meeting with a ScholarCal contact
+      description: "Sends a meeting request to another ScholarCal user through agent-to-agent negotiation (the same path as the in-app assistant). The contact accepts, picks another offered time, or declines; nothing is written to either calendar until they accept. Use this instead of POST /api/public/v1/events for any meeting with another person. Offered times are free on the owner's calendar. Never sends email. Retrying with the same idempotency_key returns the first receipt with idempotent: true."
+      security: [{ scholarCalApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [contact, title, duration_minutes, idempotency_key]
+              properties:
+                contact: { type: string, description: "Contact name as saved in the owner's contacts, or the person's email" }
+                title: { type: string, minLength: 1, maxLength: 255 }
+                duration_minutes: { type: integer, minimum: 5, maximum: 480 }
+                preferred_dates: { type: array, maxItems: 14, items: { type: string, format: date } }
+                exact_time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', description: "24-hour HH:MM in the owner's time zone, on the first preferred date" }
+                preferred_time_of_day: { type: string, enum: [morning, afternoon, evening, night, any] }
+                location: { type: string, maxLength: 500 }
+                conferencing: { type: string, enum: [meet, zoom, teams] }
+                message: { type: string, maxLength: 2000 }
+                idempotency_key: { type: string, format: uuid }
+      responses:
+        '200': { description: "Replayed receipt (idempotent: true), or status not_sent with reason NOT_ON_SCHOLARCAL" }
+        '201': { description: "status sent (delivered to the contact's agent, waiting on them) or accepted" }
+        '400': { description: Validation failed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "agent:write scope required" }
+        '404': { description: CONTACT_NOT_FOUND }
+        '409': { description: "CONTACT_AMBIGUOUS, with candidates" }
+        '422': { description: "CONTACT_HAS_NO_EMAIL, or not_sent with reason NEGOTIATION_FAILED (e.g. no free time in the window)" }
   /api/public/v1/context:
     get:
       tags: [Agent Planning]
@@ -842,6 +1184,7 @@ paths:
         - { in: query, name: status, required: false, description: Comma-separated meeting statuses to keep, schema: { type: string } }
         - { in: query, name: page, required: false, schema: { type: integer, minimum: 1, default: 1 } }
         - { in: query, name: limit, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { in: query, name: organization_id, required: false, description: Only the owner's meetings tagged with this organization (tagging shares nothing), schema: { type: string, format: uuid } }
       responses:
         '200':
           description: Page of meetings
@@ -1481,7 +1824,7 @@ paths:
     post:
       tags: [MCP]
       summary: ScholarCal Streamable HTTP MCP endpoint
-      description: "Stateless MCP endpoint. Authenticate with a scoped ScholarCal API key; individual tools enforce agent:read or agent:write. Run tools/list for the live set. Tools at the time of writing: get_planning_context, schedule_with_assistant, import_schedule_file, confirm_schedule_import, get_workflow, undo_workflow, create_event, list_calendars, create_calendar, list_events, update_event, delete_event, list_availability, list_hardware_devices, send_hardware_command, attach_hardware_action_to_event, get_hardware_command, list_agent_notes, list_devices, send_device_message, get_device_message, request_approval, get_approval, get_credits, get_usage, create_note, update_note, send_flashcards, request_companion_recording, get_companion_recording_request, search_knowledge, find_related, ask_knowledge, schedule_email, cancel_scheduled_email, propose_meeting. The following support tools require a key from the configured ScholarCal owner: list_support_tickets, get_support_ticket, reply_support_ticket, update_support_ticket, link_ticket_to_pr, close_support_ticket. Owner-only live tools include search_scholarcal_product, list_live_escalations, claim_live_escalation, post_live_message, release_live_escalation, send_contract, list_contracts, get_contract, report_contract."
+      description: "Stateless MCP endpoint. Authenticate with a scoped ScholarCal API key; individual tools enforce agent:read or agent:write. Run tools/list for the live set. Tools at the time of writing: get_planning_context, schedule_with_assistant, import_schedule_file, confirm_schedule_import, get_workflow, undo_workflow, create_event, request_meeting_with_contact, list_calendars, create_calendar, list_events, update_event, delete_event, list_availability, list_hardware_devices, send_hardware_command, attach_hardware_action_to_event, get_hardware_command, list_agent_notes, list_devices, send_device_message, get_device_message, request_approval, get_approval, get_credits, get_usage, create_note, update_note, send_flashcards, request_companion_recording, get_companion_recording_request, search_knowledge, find_related, ask_knowledge, schedule_email, cancel_scheduled_email, propose_meeting, list_organizations, create_organization, invite_organization_member, assign_event, list_assignments, set_event_work_status, share_note. The following support tools require a key from the configured ScholarCal owner: list_support_tickets, get_support_ticket, reply_support_ticket, update_support_ticket, link_ticket_to_pr, close_support_ticket. Owner-only live tools include search_scholarcal_product, list_live_escalations, claim_live_escalation, post_live_message, release_live_escalation, send_contract, list_contracts, get_contract, report_contract."
       security: [{ scholarCalApiKey: [] }]
       requestBody:
         required: true
@@ -1548,6 +1891,15 @@ components:
         occurred_at: { type: [string, 'null'], format: date-time }
         client_mutation_id: { type: string, format: uuid }
       not: { required: [markdown, content_json] }
+    NoteShareRecipient:
+      type: object
+      description: Exactly one of recipient, user_id, email or contact_name.
+      properties:
+        recipient: { type: string, description: User id, email or saved contact name }
+        user_id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        contact_name: { type: string }
+        permission: { type: string, enum: [view, edit], default: view }
     NoteCreate:
       allOf:
         - $ref: '#/components/schemas/NoteFields'
@@ -1767,6 +2119,29 @@ components:
         success: { const: true }
         created: { type: boolean }
         data: { $ref: '#/components/schemas/AgentCalendar' }
+    OrganizationSummary:
+      type: object
+      required: [id, name, role, pending, member_count]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        role: { type: string, enum: [owner, admin, member, viewer] }
+        pending: { type: boolean, description: true while the caller's invitation awaits accept/decline }
+        member_count: { type: integer, description: Accepted members }
+        invited_by: { type: [string, 'null'], format: uuid }
+        created_at: { type: [string, 'null'], format: date-time }
+    OrganizationMember:
+      type: object
+      required: [user_id, role, pending]
+      properties:
+        user_id: { type: [string, 'null'], format: uuid, description: Null before signup }
+        name: { type: [string, 'null'] }
+        email: { type: [string, 'null'] }
+        role: { type: string, enum: [owner, admin, member, viewer] }
+        pending: { type: boolean }
+        invited_at: { type: [string, 'null'], format: date-time }
+        accepted_at: { type: [string, 'null'], format: date-time }
     ConnectedEvent:
       type: object
       required: [title, start_time, end_time, provider, view_only]

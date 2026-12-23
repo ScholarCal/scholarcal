@@ -105,10 +105,15 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'No fields to update' }, { status: 400 })
   }
 
+  // The server's clock records when the AI choice was made (SEC-018).
+  const patch = result.data.ai_data_consent
+    ? { ...result.data, ai_data_consent_at: new Date().toISOString() }
+    : result.data
+
   // Try UPDATE first — this preserves existing column values
   const { data: updated, error: updateError } = await supabase
     .from('user_settings')
-    .update(result.data as never)
+    .update(patch as never)
     .eq('user_id', user.id as never)
     .select('*')
     .single()
@@ -120,7 +125,7 @@ export async function PATCH(request: Request) {
   if (updateError?.code === 'PGRST116') {
     const { data: inserted, error: insertError } = await supabase
       .from('user_settings')
-      .insert({ user_id: user.id, ...SETTINGS_DEFAULTS, ...result.data } as never)
+      .insert({ user_id: user.id, ...SETTINGS_DEFAULTS, ...patch } as never)
       .select('*')
       .single()
     data = inserted

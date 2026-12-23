@@ -1,3 +1,4 @@
+import { assertAiAllowed } from '@/lib/privacy/aiConsent'
 import { processMeetingSummary } from './summary'
 
 export async function createMeetingFromTranscript({
@@ -13,6 +14,9 @@ export async function createMeetingFromTranscript({
   sourceMeta: Record<string, unknown>
   transcript: string
 }): Promise<{ meetingId: string; segmentCount: number }> {
+  // A queued video can finish after the owner turned AI off (SEC-018).
+  await assertAiAllowed(userId)
+
   const { data: meeting, error: meetingError } = await db
     .from('meeting_sessions')
     .insert({

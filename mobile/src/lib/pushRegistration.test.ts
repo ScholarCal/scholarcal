@@ -206,7 +206,7 @@ describe('NTF-022: a signed-out phone gets no notifications', () => {
   it('TC-NTF022-06: Settings releases the push token before the session ends', () => {
     const settings = readFileSync(resolve(__dirname, '../screens/SettingsScreen.tsx'), 'utf8')
     expect(settings.indexOf('await releaseDevicePush()')).toBeGreaterThan(-1)
-    expect(settings.indexOf('await releaseDevicePush()')).toBeLessThan(settings.indexOf('await supabase.auth.signOut()'))
+    expect(settings.indexOf('await releaseDevicePush()')).toBeLessThan(settings.indexOf("await supabase.auth.signOut({ scope: 'local' })"))
     const native = readFileSync(resolve(__dirname, 'native.ts'), 'utf8')
     expect(native).toContain('await devicePush.register(token, ')
     expect(native).toContain('if (devicePush.reopen()) pushReregistration.forget()')

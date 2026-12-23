@@ -118,6 +118,11 @@ describe('calendar questions (AST-013, AST-014)', () => {
     expect(SCHEDULE_STATIC_INSTRUCTIONS).toContain('When one message both asks a question and asks you to schedule something, do not answer in plain text.')
   })
 
+  it('AST-076: study questions are answers, with no time suggested', () => {
+    expect(SCHEDULE_STATIC_INSTRUCTIONS).toContain('A general knowledge or study question')
+    expect(SCHEDULE_STATIC_INSTRUCTIONS).toContain('Omit "timing", and do not ask for or suggest a time.')
+  })
+
   it('TC-AST-020-17: has one static CONFLICT OVERRIDES rule: the model reports an owner-approved overlap with their exact words', () => {
     expect(SCHEDULE_STATIC_INSTRUCTIONS).toContain('"override_conflicts": <optional: true only as described under CONFLICT OVERRIDES>')
     expect(SCHEDULE_STATIC_INSTRUCTIONS).toContain('- CONFLICT OVERRIDES: set "override_conflicts": true, with the user\'s own words copied exactly into "override_reason"')

@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next'
 import { BlogPostRepository, blogPostUrl } from '@/lib/blog/posts'
+import { lessons } from '@/lib/learn/library'
 
 // Re-read published blog posts every 5 minutes so new ones are listed
 // without a redeploy (BLG-002).
@@ -9,6 +10,7 @@ const STATIC_PATHS = [
   '/', '/agents', '/scholarcal', '/world', '/product', '/integrations', '/pricing',
   '/enterprise', '/download', '/docs', '/docs/agent-skills', '/docs/api', '/docs/sdk',
   '/about', '/contact', '/help', '/security', '/changelog', '/privacy', '/terms', '/blog',
+  '/learn', ...lessons.map(({ slug }) => `/learn/${slug}`),
 ]
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

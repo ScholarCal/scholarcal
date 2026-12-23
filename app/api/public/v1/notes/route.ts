@@ -5,6 +5,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { validateApiKeyFromHeader, requireScope } from '@/lib/auth/apiKey'
 import { listNotesQuerySchema } from '@/lib/notes/schema'
 import { listCanonicalNotes, noteForApi, NotesServiceError } from '@/lib/notes/service'
+import { listOrganizationNotes, listSharedWithMe } from '@/lib/notes/sharing'
+import { sharingErrorResponse } from '@/lib/notes/sharingHttp'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,11 +37,17 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await listCanonicalNotes({
-      db: supabase as any,
-      userId: auth.userId,
-      query: parsed.data,
-    })
+    // ORG-007: ?view=shared and ?organization_id= read other people's notes;
+    // the service-role client bypasses RLS, so sharing.ts checks access itself.
+    const result = parsed.data.view === 'shared'
+      ? await listSharedWithMe(supabase as any, auth.userId, parsed.data)
+      : parsed.data.organization_id
+        ? await listOrganizationNotes(supabase as any, auth.userId, parsed.data.organization_id, parsed.data)
+        : await listCanonicalNotes({
+          db: supabase as any,
+          userId: auth.userId,
+          query: parsed.data,
+        })
     return NextResponse.json({
       success: true,
       notes: result.notes.map(noteForApi),
@@ -48,6 +56,8 @@ export async function GET(request: Request) {
       limit: result.limit,
     })
   } catch (error) {
+    const sharing = sharingErrorResponse(error)
+    if (sharing) return sharing
     if (error instanceof NotesServiceError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: 500 })
     }

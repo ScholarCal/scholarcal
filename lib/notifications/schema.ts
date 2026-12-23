@@ -59,6 +59,7 @@ const webPushSubscriptionSchema = subscriptionBaseSchema.extend({
 const mobilePushSubscriptionSchema = subscriptionBaseSchema.extend({
   channel: z.literal('mobile_push'),
   provider: z.enum(['apns', 'fcm']),
+  installation_id: z.string().uuid().optional(),
   token: z.string().trim().min(16).max(4096).regex(/^\S+$/, 'Token cannot contain whitespace'),
 })
 

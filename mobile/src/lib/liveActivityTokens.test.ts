@@ -14,7 +14,7 @@ it('TC-NTF017-08: builds the token registration body; activity tokens carry thei
 
 it('TC-NTF017-12: sign-out releases the countdown tokens before the session ends; failed registrations retry', () => {
   const settings = readFileSync(resolve(__dirname, '../screens/SettingsScreen.tsx'), 'utf8')
-  expect(settings).toMatch(/await releaseLiveActivityTokens\([^\n]+\)\s+await supabase\.auth\.signOut\(\)/)
+  expect(settings).toMatch(/await releaseLiveActivityTokens\([^\n]+\)\s+await supabase\.auth\.signOut\(\{ scope: 'local' \}\)/)
   expect(settings).toContain('onClick={() => void signOut()}')
   const live = readFileSync(resolve(__dirname, 'liveCountdown.ts'), 'utf8')
   expect(live).toContain("window.addEventListener('online', retryFailed)")

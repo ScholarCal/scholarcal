@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { authenticateRequest } from '@/lib/auth/requestAuth'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { OrganizationCalendars } from '@/lib/organizations/calendars'
+import { organizationErrorResponse } from '@/lib/organizations/coreHttp'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,6 +13,8 @@ const createSchema = z.object({
   description: z.string().max(500).optional(),
   calendar_type: z.enum(['personal', 'collaborative', 'work']).default('collaborative'),
   default_member_visibility: z.boolean().default(false),
+  /** ORG-003: create it as an organization calendar (owners/admins of that organization). */
+  organization_id: z.string().uuid().optional(),
 })
 
 type OwnedCalendarRow = Record<string, unknown> & {
@@ -74,9 +79,8 @@ export async function GET(request: Request) {
       can_view_owner_calendar: membership.can_view_owner_calendar,
     }))
 
-  return NextResponse.json({
-    calendars: [...ownedCalendars, ...memberCalendars],
-  })
+  const calendars = await withOrganizationNames(supabase, [...ownedCalendars, ...memberCalendars])
+  return NextResponse.json({ calendars })
 }
 
 /**
@@ -105,6 +109,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Validation failed', details: parsed.error.flatten() }, { status: 400 })
   }
 
+  // ORG-003: check the organization permission BEFORE creating anything, so a
+  // refused request never leaves a calendar behind.
+  const organizationId = parsed.data.organization_id
+  const organizationCalendars = organizationId
+    ? new OrganizationCalendars(createAdminClient() as any)
+    : null
+  if (organizationCalendars && organizationId) {
+    try {
+      await organizationCalendars.assertCanAttach(user.id, organizationId)
+    } catch (error) {
+      return organizationErrorResponse(error, 'shared-calendars.create.organization', { userId: user.id, organizationId })
+    }
+  }
+
   const { data: calendarResult, error: insertError } = await (supabase as any).rpc('create_shared_calendar', {
     p_name: parsed.data.name,
     p_color: parsed.data.color ?? '#6366f1',
@@ -127,5 +145,47 @@ export async function POST(request: Request) {
     }, { status: insertError?.code === '22023' ? 400 : 500 })
   }
 
+  if (organizationCalendars && organizationId) {
+    // The RPC has no organization parameter: tag it with the service client
+    // (permission checked above) and make every accepted member an editor.
+    try {
+      await organizationCalendars.attach(user.id, organizationId, calendar.id)
+      return NextResponse.json({ calendar: { ...calendar, organization_id: organizationId } }, { status: 201 })
+    } catch (error) {
+      console.error('[shared-calendars.create.organization_attach_failed]', {
+        userId: user.id,
+        calendarId: calendar.id,
+        organizationId,
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return NextResponse.json({
+        calendar,
+        organization: { attached: false, error: 'The calendar was created but could not be added to the organization. Add it from Settings > Organizations.' },
+      }, { status: 201 })
+    }
+  }
+
   return NextResponse.json({ calendar }, { status: 201 })
+}
+
+/**
+ * ORG-003/ORG-011: label organization calendars with their organization's
+ * name. Reads go through the caller's client, so RLS shows a name only to
+ * members of that organization.
+ */
+async function withOrganizationNames<T extends Record<string, unknown>>(supabase: unknown, calendars: T[]): Promise<Array<T & { organization_name?: string | null }>> {
+  const ids = [...new Set(calendars
+    .map((calendar) => calendar.organization_id)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0))]
+  if (ids.length === 0) return calendars as Array<T & { organization_name?: string | null }>
+  try {
+    const { data } = await (supabase as any).from('organizations').select('id,name').in('id', ids)
+    const names = new Map(((data ?? []) as Array<{ id: string; name: string }>).map((row) => [row.id, row.name]))
+    return calendars.map((calendar) => ({
+      ...calendar,
+      organization_name: typeof calendar.organization_id === 'string' ? names.get(calendar.organization_id) ?? null : null,
+    }))
+  } catch {
+    return calendars as Array<T & { organization_name?: string | null }>
+  }
 }

@@ -10,6 +10,9 @@ import { HolographicCalendar3D } from '@/components/marketing/HolographicCalenda
 import { HomePillars } from '@/components/marketing/HomePillars'
 import { IntegrationsMarquee } from '@/components/marketing/IntegrationsMarquee'
 import { BringYourAgent } from '@/components/marketing/world/BringYourAgent'
+import { InstallCommands } from '../../src/components/marketing/InstallCommands'
+import { Button } from '@/components/ui/button'
+import { chromeExtensionListingUrl } from '../../src/lib/chromeExtension'
 import { SetupRail } from '@/components/marketing/world/SetupRail'
 
 // Both titles and both descriptions stay: the original (pre-#130) pair and the
@@ -37,6 +40,7 @@ export default function HomePage() {
         title="Give your agent a calendar."
         subtitle="No agent yet? ScholarCal comes with one. It plans your week from Canvas, Google and Outlook, and it asks before it writes."
         alternate={introduction}
+        showDiscord
         primaryCTA={{ label: 'Try ScholarCal Free', href: '/auth/signin' }}
         secondaryCTA={{ label: 'Download Desktop App', href: '/download' }}
         agentLink={{ label: 'Already run Claude, Codex or your own agent? Connect it.', href: '/agents' }}
@@ -152,15 +156,39 @@ export default function HomePage() {
 
       <SetupRail />
 
+      {/* Chrome extension and npx commands (SEO-009) */}
+      <section className="py-16" aria-labelledby="get-scholarcal">
+        <div className="container grid max-w-5xl gap-12 lg:grid-cols-2">
+          <div>
+            <h2 id="get-scholarcal" className="text-2xl font-bold sm:text-3xl">ScholarCal in Chrome</h2>
+            <p className="mt-4 text-muted-foreground">
+              Open your calendar, notes and assistant from any tab, and schedule study time from a Canvas assignment.
+            </p>
+            <Button asChild className="mt-6">
+              <a
+                href={chromeExtensionListingUrl(process.env.NEXT_PUBLIC_CHROME_EXTENSION_URL)}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Add ScholarCal to Chrome (opens the Chrome Web Store in a new tab)"
+              >
+                Add to Chrome
+              </a>
+            </Button>
+          </div>
+          <div className="min-w-0 rounded-2xl border bg-card/80 p-6">
+            <h2 className="mb-6 text-2xl font-bold sm:text-3xl">ScholarCal in your terminal</h2>
+            <InstallCommands />
+          </div>
+        </div>
+      </section>
+
       <CTASection
         heading="Ready to delegate your schedule to ScholarCal?"
         description="Join early users using ScholarCal to plan faster and communicate better."
-        cta={{ label: 'Get Started Free', href: '/auth/signin' }}
-      />
-
-      <CTASection
-        heading="Plan your next week"
-        description="Connect a calendar and ask ScholarCal to find time for what matters."
+        alternate={{
+          heading: 'Plan your next week',
+          description: 'Connect a calendar and ask ScholarCal to find time for what matters.',
+        }}
         cta={{ label: 'Get Started Free', href: '/auth/signin' }}
       />
     </>

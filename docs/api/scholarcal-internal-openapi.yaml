@@ -87,6 +87,84 @@ paths:
         '404': { description: Note not found }
         '409': { description: Version or mutation conflict }
         '503': { description: Agent policy unavailable }
+  /api/notes/{noteId}/shares:
+    parameters:
+      - { in: path, name: noteId, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listNoteShares
+      summary: Who the note is shared with (author only; ORG-007)
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: "{ success, shares }" }
+        '403': { description: Not the author }
+        '404': { description: Note not found }
+    post:
+      operationId: shareNote
+      summary: Share with one or many ScholarCal users at once (author only; ORG-007)
+      description: Same body and per-recipient results as POST /api/public/v1/notes/{noteId}/shares. In-app + push notice only.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: "{ success, results, shared }" }
+        '400': { description: NOTE_SHARE_INVALID }
+        '403': { description: Not the author }
+        '404': { description: Note not found }
+    delete:
+      operationId: unshareNote
+      summary: Stop sharing with one user (?shared_with_user_id=)
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: "{ success, revoked }" }
+        '403': { description: Not the author }
+        '404': { description: Note not found }
+  /api/notes/{noteId}/organization:
+    put:
+      operationId: setNoteOrganization
+      summary: Tag or clear the note's organization without bumping its version (author only; ORG-007)
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { in: path, name: noteId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [organization_id], properties: { organization_id: { type: [string, 'null'], format: uuid } } }
+      responses:
+        '200': { description: "{ success, note: { id, organization_id, version } }" }
+        '403': { description: Not the author, or ORG_NOT_MEMBER }
+        '404': { description: Note not found }
+  /api/notes/organizations:
+    get:
+      operationId: listNoteOrganizations
+      summary: Organizations the user can tag notes and meetings with (accepted memberships)
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: "{ success, organizations: [{ id, name }] }" }
+  /api/events/{id}/notes:
+    get:
+      operationId: listEventNotes
+      summary: Readable notes linked to an event (ORG-009)
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "{ success, notes }" }
+        '404': { description: EVENT_NOT_ACCESSIBLE }
+  /api/meetings/{meetingId}:
+    patch:
+      operationId: tagMeetingOrganization
+      summary: Tag or clear the owner's meeting with an organization (ORG-008). Members see the meeting listing only.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { in: path, name: meetingId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [organization_id], properties: { organization_id: { type: [string, 'null'], format: uuid } } }
+      responses:
+        '200': { description: "{ success, data: { id, organization_id } }" }
+        '403': { description: ORG_NOT_MEMBER }
+        '404': { description: MEETING_NOT_FOUND }
   /api/hardware/v1/claim:
     post:
       operationId: claim_hardware
@@ -250,6 +328,316 @@ paths:
       responses:
         '200': { description: Callback applied }
         '401': { description: Invalid HMAC signature }
+  /api/events/{id}/assignments:
+    get:
+      operationId: listEventAssignments
+      tags: [App session]
+      description: Session twin of GET /api/public/v1/events/{eventId}/assignments for the event detail (ORG-004/011). options=1 adds assignee_options for editors.
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: options, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: Assignments, work item and (for editors) assignee options }
+        '401': { description: Session required }
+        '404': { description: EVENT_NOT_FOUND }
+    post:
+      operationId: assignEvent
+      tags: [App session]
+      description: Session twin of POST /api/public/v1/events/{eventId}/assignments (same body, rules and in-app/push-only notice).
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Existing assignment updated }
+        '201': { description: Assignment created }
+        '400': { description: Validation failed or EVENT_NOT_IN_ORGANIZATION / DEPENDS_ON_INVALID }
+        '401': { description: Session required }
+        '403': { description: ASSIGN_FORBIDDEN, ASSIGNEE_NOT_MEMBER or ASSIGNEE_INVITE_PENDING }
+        '404': { description: EVENT_NOT_FOUND or ASSIGNEE_NOT_FOUND }
+    delete:
+      operationId: deleteEventAssignment
+      tags: [App session]
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: assignment_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Removed }
+        '401': { description: Session required }
+        '403': { description: ASSIGN_FORBIDDEN }
+        '404': { description: EVENT_NOT_FOUND or ASSIGNMENT_NOT_FOUND }
+  /api/events/{id}/work:
+    get:
+      operationId: getEventWork
+      tags: [App session]
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Work item or null }
+        '401': { description: Session required }
+        '404': { description: EVENT_NOT_FOUND }
+    post:
+      operationId: setEventWork
+      tags: [App session]
+      description: Session twin of POST /api/public/v1/events/{eventId}/work (ORG-005).
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Work item; readied count }
+        '400': { description: VALIDATION_FAILED or INVALID_LINK }
+        '401': { description: Session required }
+        '403': { description: WORK_FORBIDDEN }
+        '404': { description: EVENT_NOT_FOUND }
+  /api/assignments:
+    get:
+      operationId: listMyAssignments
+      tags: [App session]
+      description: Assigned to me (ORG-011), open and upcoming first; include_done=1 adds finished ones.
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      responses:
+        '200': { description: The signed-in user's assignments with event title and time }
+        '401': { description: Session required }
+    patch:
+      operationId: setMyAssignmentStatus
+      tags: [App session]
+      description: "Body { id, status: in_progress | done | declined } for the signed-in assignee's own assignment."
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      responses:
+        '200': { description: Updated assignment }
+        '400': { description: Validation failed }
+        '401': { description: Session required }
+        '404': { description: ASSIGNMENT_NOT_FOUND }
+  /api/organizations:
+    get:
+      operationId: listMyOrganizations
+      tags: [App session]
+      summary: My organizations, pending invitations flagged (ORG-002)
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      responses:
+        '200': { description: "{ organizations: OrganizationSummary[] }" }
+        '401': { description: Session required }
+    post:
+      operationId: createOrganization
+      tags: [App session]
+      summary: Create an organization; the caller becomes its owner
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                description: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '201': { description: "{ organization }" }
+        '400': { description: Validation failed }
+        '401': { description: Session required }
+  /api/organizations/{id}:
+    get:
+      operationId: getOrganization
+      tags: [App session]
+      summary: Organization with members (name, email, role, pending) and calendars; a pending invitee sees only their own row
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "{ organization, my_role, my_pending, members, calendars, invitations (managers only, with id, email, role, last_sent_at and expires_at) }" }
+        '404': { description: Not found or not a member }
+    patch:
+      operationId: updateOrganization
+      tags: [App session]
+      summary: Rename or describe (owners and admins)
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                description: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '200': { description: "{ organization }" }
+        '403': { description: Not an owner or admin }
+        '404': { description: Not found or not a member }
+    delete:
+      operationId: deleteOrganization
+      tags: [App session]
+      summary: Delete (owners only); its calendars stay with their owners
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Deleted }
+        '403': { description: Not an owner }
+        '404': { description: Not found or not a member }
+  /api/organizations/{id}/members:
+    post:
+      operationId: inviteOrganizationMember
+      tags: [App session]
+      summary: Invite anyone to an organization by email
+      description: Give exactly one of email, saved contact name (contact) or user_id. Owners and admins send required email with a seven-day link. Existing accounts also get in-app and push notices. New users sign up with the same email. Viewer is Read-only. Repeating an open invite updates the role without another email. Only owners manage owner invitations.
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              oneOf:
+                - required: [email]
+                - required: [contact]
+                - required: [user_id]
+              properties:
+                user_id: { type: string, format: uuid }
+                email: { type: string, format: email }
+                contact: { type: string }
+                role: { type: string, enum: [owner, admin, member, viewer] }
+      responses:
+        '429': { description: Invite rate limit reached }
+        '502': { description: Delivery failed. Use Resend in Settings. }
+        '201': { description: "{ member, created, notified, invitation_id, email_sent }" }
+        '200': { description: Already invited }
+        '403': { description: Not an owner or admin }
+        '404': { description: Organization, account or contact not found }
+        '409': { description: ALREADY_MEMBER or CONTACT_AMBIGUOUS }
+  /api/organizations/{id}/invitations:
+    post:
+      operationId: manageOrganizationInvitation
+      tags: [App session]
+      summary: Resend with a new seven-day token or revoke an open invitation
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invitation_id, action]
+              properties:
+                invitation_id: { type: string, format: uuid }
+                action: { type: string, enum: [resend, revoke] }
+      responses:
+        '200': { description: Invitation resent or revoked }
+        '403': { description: Manager required. Owner invitations require an owner. }
+        '404': { description: No open invitation }
+        '429': { description: Daily send limit reached }
+        '502': { description: Email delivery failed }
+  /api/organizations/respond:
+    post:
+      operationId: respondToOrganizationInvitation
+      tags: [App session]
+      summary: Preview a token or accept or decline with the invited account
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, action]
+              properties:
+                token: { type: string, pattern: '^[a-f0-9]{64}$' }
+                action: { type: string, enum: [preview, accept, decline] }
+      responses:
+        '200': { description: Invitation preview with email and account match, or acceptance or decline confirmation }
+        '403': { description: Wrong account }
+        '404': { description: Invalid or revoked token }
+        '410': { description: Expired invitation }
+  /api/organizations/{id}/members/{userId}:
+    patch:
+      operationId: changeOrganizationRole
+      tags: [App session]
+      summary: Change a member's role (owners and admins; only owners touch owners; the last owner cannot be demoted)
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: userId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [role], properties: { role: { type: string, enum: [owner, admin, member, viewer] } } }
+      responses:
+        '200': { description: "{ member }" }
+        '403': { description: Not allowed }
+        '409': { description: LAST_OWNER }
+    delete:
+      operationId: removeOrganizationMember
+      tags: [App session]
+      summary: Remove a member or cancel an invitation (owners and admins); your own id means leave. Their organization calendar memberships are removed too.
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: userId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Removed }
+        '403': { description: Not allowed }
+        '409': { description: LAST_OWNER }
+  /api/organizations/{id}/accept:
+    post:
+      operationId: acceptOrganizationInvite
+      tags: [App session]
+      summary: Accept my invitation; sync viewer, editor or owner calendar access
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "{ member }" }
+        '404': { description: INVITATION_NOT_FOUND }
+  /api/organizations/{id}/decline:
+    post:
+      operationId: declineOrganizationInvite
+      tags: [App session]
+      summary: Decline my pending invitation
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Declined }
+        '404': { description: INVITATION_NOT_FOUND }
+        '409': { description: USE_LEAVE (already accepted) }
+  /api/organizations/{id}/calendars:
+    get:
+      operationId: listOrganizationCalendars
+      tags: [App session]
+      summary: The organization's calendars (accepted members)
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "{ calendars }" }
+        '404': { description: Not found or not a member }
+    post:
+      operationId: attachOrganizationCalendar
+      tags: [App session]
+      summary: Attach a shared calendar the caller owns (owners and admins); sync viewer, editor or owner access (ORG-003)
+      security: [{ sessionCookie: [] }, { supabaseBearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [calendar_id], properties: { calendar_id: { type: string, format: uuid } } }
+      responses:
+        '200': { description: "{ calendar }" }
+        '403': { description: Not an owner/admin, or not the calendar's owner }
+        '404': { description: Organization or calendar not found }
+        '409': { description: CALENDAR_IN_OTHER_ORGANIZATION }
 components:
   parameters:
     HardwareId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }

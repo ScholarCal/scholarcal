@@ -15,7 +15,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     globals: true,
-    setupFiles: ['./companion/test-agent-launches.ts'],
+    setupFiles: ['./companion/test-agent-launches.ts', './lib/privacy/aiConsentTestSetup.ts'],
   },
   resolve: {
     alias: { '@/components': path.resolve(__dirname, 'src/components'), '@': path.resolve(__dirname, './') },

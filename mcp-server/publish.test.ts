@@ -53,10 +53,10 @@ describe('MCP-003 publish-ready MCP package and registry entry', () => {
     expect(server.packages).toBeUndefined()
   })
 
-  it('TC-MCP-003-03: the README leads with the hosted endpoint and says the package is not published yet', () => {
+  it('TC-MCP-003-03: the README leads with the hosted endpoint and says the package is on npm', () => {
     const readme = read('README.md').replace(/\s+/g, ' ')
     expect(readme).toContain('https://scholarcal.com/api/mcp')
-    expect(readme).toContain('not published yet')
+    expect(readme).toContain('published on npm as `@scholarcal/mcp`')
     expect(readme.indexOf('Remote (recommended)')).toBeLessThan(readme.indexOf('Local stdio'))
   })
 

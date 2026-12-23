@@ -1,5 +1,6 @@
 'use client';
 import { ContractInbox } from '@/components/contracts/ContractInbox';
+import { ContractNavProvider } from '@/components/contracts/ContractsNav';
 import '@/components/contracts/detail.css';
 
 import { CreditsProvider } from '@/components/credits/Credits'
@@ -116,6 +117,7 @@ export default function ClientLayout({
   return (
     <CalendarContext.Provider value={{ openNewEventDialog: handleNewEvent }}>
      <NavbarSlotProvider>
+     <ContractNavProvider>
       {/* Paints the account background; draws no controls, so no height above the calendar. */}
       <AccountBackgroundProvider userId={user?.id}>
       {/* Recording lives here, above <main>, because Next.js keeps this layout
@@ -170,7 +172,7 @@ export default function ClientLayout({
           <RecordingIndicator />
           <FloatingChatWidget />
           <ApprovalPrompt enabled={Boolean(user)} />
-          {user && <Suspense fallback={null}><ContractInbox key={user.id} user={user.id} /></Suspense>}
+          {user && <Suspense fallback={null}><ContractInbox key={user.id} user={user.id} sidebarOpen={sidebarOpen} /></Suspense>}
           {/* Mounted once at the layout level: it listens at the document, so any
               control carrying data-shortcut is covered without wiring. */}
           <ShortcutHintBar />
@@ -185,6 +187,7 @@ export default function ClientLayout({
       </RecordingProvider>
       </CreditsProvider>
       </AccountBackgroundProvider>
+     </ContractNavProvider>
      </NavbarSlotProvider>
     </CalendarContext.Provider>
   );

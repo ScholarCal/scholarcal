@@ -164,7 +164,9 @@ it('TCT-012 only a verified recipient with write scope can claim an accepted rev
   expect((await get(req(), ctx)).status).toBe(403) // wrong proof owner
   authenticate.mockResolvedValue({ ok: true, value: { id, user_id: b, mcp_api_key_id: b } })
   expect((await get(req(), ctx)).status).toBe(409) // offered
-  rpc.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({ data: { ...snapshot, state: 'accepted' } })
+  rpc
+    .mockResolvedValueOnce({ data: null })
+    .mockResolvedValueOnce({ data: { ...snapshot, state: 'accepted' } })
   expect((await get(req(), ctx)).status).toBe(200)
   expect(rpc).toHaveBeenLastCalledWith('contract_write', {
     p_user: b,
@@ -203,4 +205,30 @@ it('TCT-014 rejects missing, revoked or replayed proofs even for machine reads',
   expect((await list(request())).status).toBe(403)
   expect((await get(request(), ctx)).status).toBe(403)
   expect(rpc).not.toHaveBeenCalled()
+})
+
+it('TCT-021 retries a website offer with one write and explains recipient consent', async () => {
+  const { websiteOffer, offerError } = await import('@/lib/contracts/websiteOffer')
+  const input = websiteOffer(b, '  Build a studio site\n', '')
+  expect(input.terms).toEqual({
+    task: '  Build a studio site\n',
+    deliverable: 'Website (SCHOLARCAL-SITE-V1)',
+    return_method: 'report_text',
+    reward_credits: null,
+    limits: { no_spending: true, no_sending_mail: true, no_deleting: true, ask_before_out_of_scope: true },
+  })
+  expect(websiteOffer(b, 'Site', '12').terms.reward_credits).toBe(12)
+  expect((await POST(request(input))).ok).toBe(true)
+  rpc.mockResolvedValueOnce({
+    data: {
+      ...snapshot,
+      events: [{ actor_user_id: a, kind: 'offer', request_id: input.contract_request_id }],
+    },
+  })
+  const retry = websiteOffer(b, input.terms.task, '', input)
+  expect(retry).toEqual(input)
+  expect(websiteOffer(b, 'New brief', '', input).contract_request_id).not.toBe(input.contract_request_id)
+  expect(await (await POST(request(retry))).json()).toMatchObject({ replayed: true })
+  expect(rpc.mock.calls.filter(([name]) => name === 'contract_write')).toHaveLength(1)
+  expect(offerError('CONSENT_REQUIRED')).toContain('This contact hasn’t allowed task offers from you')
 })

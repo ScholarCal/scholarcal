@@ -35,7 +35,7 @@ export async function GET(request: Request) {
   let builder = db
     .from('meeting_sessions')
     .select(
-      'id,title,status,started_at,stopped_at,summary_status,recommendations_status,transcript_status',
+      'id,title,status,started_at,stopped_at,summary_status,recommendations_status,transcript_status,organization_id',
       { count: 'exact' },
     )
     .eq('user_id', auth.userId)
@@ -43,6 +43,11 @@ export async function GET(request: Request) {
   if (query.statuses) {
     builder = builder.in('status', query.statuses)
   }
+  // ORG-008: the owner's meetings tagged with one organization.
+  if (query.organizationId === null) {
+    return NextResponse.json({ error: 'organization_id must be an id' }, { status: 400 })
+  }
+  if (query.organizationId) builder = builder.eq('organization_id', query.organizationId)
 
   const { data, error, count } = await builder.range(query.offset, query.to)
   if (error) {

@@ -53,6 +53,8 @@ export const createNoteSchema = z.object({
   course_id: nullableUuid.optional(),
   course_name: z.string().trim().min(1).max(NOTE_COURSE_NAME_MAX_LENGTH).nullable().optional(),
   meeting_id: nullableUuid.optional(),
+  organization_id: nullableUuid.optional(),
+  linked_event_id: nullableUuid.optional(),
   tags: tagsSchema.optional().default([]),
   source_provider: noteSourceProviderSchema.optional().default('scholarcal'),
   source_external_id: z.string().trim().min(1).max(NOTE_SOURCE_EXTERNAL_ID_MAX_LENGTH).nullable().optional(),
@@ -69,6 +71,8 @@ const patchShape = {
   course_id: nullableUuid.optional(),
   course_name: z.string().trim().min(1).max(NOTE_COURSE_NAME_MAX_LENGTH).nullable().optional(),
   meeting_id: nullableUuid.optional(),
+  organization_id: nullableUuid.optional(),
+  linked_event_id: nullableUuid.optional(),
   tags: tagsSchema.optional(),
   occurred_at: nullableDatetime.optional(),
   is_pinned: z.boolean().optional(),
@@ -82,6 +86,8 @@ export const patchNoteSchema = z.object(patchShape).strict().superRefine((value,
     'course_id',
     'course_name',
     'meeting_id',
+    'organization_id',
+    'linked_event_id',
     'tags',
     'occurred_at',
     'is_pinned',
@@ -106,6 +112,11 @@ export const listNotesQuerySchema = z.object({
   // Meetings write their summary into the note they own, so the notes list is
   // also the index of recordings. This lets the workspace show one or the other.
   has_recording: z.enum(['true', 'false']).optional().transform((value) => value === undefined ? undefined : value === 'true'),
+  // ORG-007: notes of one organization (caller must be an accepted member).
+  organization_id: z.string().uuid().optional(),
+  // ORG-007: 'shared' lists notes other people shared with the caller or
+  // tagged with one of the caller's organizations. Default: the caller's own.
+  view: z.enum(['mine', 'shared']).optional(),
 }).strict()
 
 export const listRevisionsQuerySchema = z.object({

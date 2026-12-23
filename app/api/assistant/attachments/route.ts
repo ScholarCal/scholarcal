@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { aiPermissionGate } from '@/lib/privacy/aiConsent'
 import { authenticateRequest } from '@/lib/auth/requestAuth'
 import {
   extractAssistantAttachmentContext,
@@ -28,6 +29,8 @@ function inferredMimeType(file: File): string {
 export async function POST(request: Request) {
   const auth = await authenticateRequest(request, { apiKeyScope: 'agent:write' })
   if (!auth) return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
+  const aiDenied = await aiPermissionGate(auth.user.id)
+  if (aiDenied) return aiDenied
 
   let form: FormData
   try {

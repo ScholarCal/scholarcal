@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { BookOpenText, FilePlus2, Layers, Loader2, Mic, Pin, Search } from 'lucide-react'
+import React, { useMemo, useState } from 'react'
+import { BookOpenText, FilePlus2, Layers, Loader2, Mic, Pin, Search, Users } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 
 import { noteDocumentPlainText, normalizeNoteDocument } from './noteDocument'
 import type { NoteRecord } from './noteTypes'
+import type { NotesScope } from './noteSharingUi'
 
 /** `sort_at` is `coalesce(occurred_at, updated_at)`, computed by the database. */
 function sortTime(note: NoteRecord): number {
@@ -38,6 +39,9 @@ export function NoteList({
   onLoadMore,
   onSelect,
   onStudy,
+  scope,
+  organizations = [],
+  onScopeChange,
 }: {
   notes: NoteRecord[]
   selectedId: string | null
@@ -49,6 +53,10 @@ export function NoteList({
   onSelect: (noteId: string) => void
   /** STD-006: open the flashcard Study view. */
   onStudy?: () => void
+  /** ORG-007: which notes are listed: mine, shared with me, or one organization's. */
+  scope?: NotesScope
+  organizations?: Array<{ id: string; name: string }>
+  onScopeChange?: (scope: NotesScope) => void
 }) {
   const [query, setQuery] = useState('')
   // A recorded meeting writes its summary into the note it owns, so this list is
@@ -132,6 +140,31 @@ export function NoteList({
             </Button>
           ))}
         </div>
+        {onScopeChange && scope ? (
+          <div className="flex items-center gap-1" role="group" aria-label="Whose notes">
+            <Button
+              type="button"
+              size="sm"
+              variant={scope.view === 'shared' ? 'secondary' : 'ghost'}
+              className="h-7 gap-1 px-2.5 text-xs"
+              aria-pressed={scope.view === 'shared'}
+              onClick={() => onScopeChange(scope.view === 'shared' ? { view: 'mine', organizationId: null } : { view: 'shared', organizationId: null })}
+            >
+              <Users className="h-3 w-3" /> Shared with me
+            </Button>
+            {organizations.length ? (
+              <select
+                value={scope.view === 'mine' ? scope.organizationId ?? '' : ''}
+                onChange={(event) => onScopeChange({ view: 'mine', organizationId: event.target.value || null })}
+                className="ml-auto h-7 max-w-[150px] rounded-md border bg-background px-1.5 text-xs"
+                aria-label="Filter by organization"
+              >
+                <option value="">All organizations</option>
+                {organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}
+              </select>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       <ScrollArea className="min-h-0 flex-1">
@@ -161,6 +194,11 @@ export function NoteList({
                       {note.is_pinned ? <Pin className="h-3 w-3 shrink-0 fill-current text-primary" aria-label="Pinned" /> : null}
                     </div>
                     {note.course_name ? <p className="mt-0.5 truncate text-[11px] font-medium text-primary/80">{note.course_name}</p> : null}
+                    {note.author ? (
+                      <p className="mt-0.5 truncate text-[11px] text-muted-foreground" data-testid="note-author-badge">
+                        {note.author.name}{note.access?.role === 'edit' ? ' · can edit' : ' · view only'}
+                      </p>
+                    ) : null}
                     <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                       {preview || 'Empty note'}
                     </p>

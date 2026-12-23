@@ -24,6 +24,7 @@ import {
   NotebookPen,
   BarChart3,
 } from 'lucide-react'
+import { InstallCommands } from '@/components/marketing/InstallCommands'
 import { chromeExtensionListingUrl } from '@/lib/chromeExtension'
 import { publicDownloadsCdnBase, resolveDownload, type DownloadTarget } from '@/lib/downloads/assetUrl'
 
@@ -308,6 +309,14 @@ export default function DownloadPage() {
             </div>
           </Card>
         </div>
+
+        {/* npx and API commands (SEO-009) */}
+        <section id="developers" className="dark scroll-mt-24" aria-labelledby="developers-heading">
+          <h2 id="developers-heading" className="mb-6 text-xl font-bold tracking-tight">For developers and agents</h2>
+          <Card className="rounded-2xl border-zinc-900 bg-zinc-950/40 p-6 shadow-2xl">
+            <InstallCommands />
+          </Card>
+        </section>
 
         {/* Feature Grid with User-Centric Benefits */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-8">

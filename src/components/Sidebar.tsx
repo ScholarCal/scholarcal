@@ -1,6 +1,7 @@
 'use client';
 
 import { CreditPill } from './credits/Credits'
+import { ContractsNav } from './contracts/ContractsNav'
 import { ScheduleReview, proposeSchedule, scheduleFormats } from '@/components/schedule/ScheduleReview';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { shortcutProps } from '@/lib/shortcuts/registry';
@@ -884,13 +885,15 @@ export function Sidebar({ onNewEvent, onNavigate }: SidebarProps) {
         )}
       </div>
 
+      <ContractsNav />
+
       <div className="mt-auto pt-3 pb-2 px-1 text-center">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 text-[10px] font-medium text-amber-700 dark:text-amber-300">
           <span className="relative flex h-1.5 w-1.5">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
             <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-amber-500" />
           </span>
-          ScholarCal v1 — Early Beta
+          ScholarCal™ v1 — Early Beta
         </span>
       </div>
     </div>

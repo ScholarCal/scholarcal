@@ -3,6 +3,7 @@
  * Uses OpenAI text-embedding-3-small (1536 dims) + pgvector cosine similarity.
  */
 
+import { assertAiAllowed } from '@/lib/privacy/aiConsent'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // ---------- Types ----------
@@ -97,6 +98,7 @@ export async function storeMemory(
 ): Promise<{ id: string } | null> {
   let embedding: number[]
   try {
+    await assertAiAllowed(userId)
     embedding = await generateEmbedding(content)
   } catch {
     // Fallback: store without embedding (still searchable by category)
@@ -126,6 +128,7 @@ export async function queryMemory(
 
   let embedding: number[]
   try {
+    await assertAiAllowed(userId)
     embedding = await generateEmbedding(query)
   } catch {
     // Fallback: return recent memories by category if embedding fails

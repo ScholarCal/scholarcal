@@ -74,6 +74,8 @@ describe('API-015 agent note writes', () => {
     const result = vi.fn().mockResolvedValueOnce({ data: note })
       .mockResolvedValueOnce({ data: { ...note, version: 2, title: 'Revised' } })
       .mockResolvedValueOnce({ data: null })
+      // ORG-007: a non-author PATCH then checks for an edit share; none here.
+      .mockResolvedValueOnce({ data: null })
     const query = { select: vi.fn().mockReturnThis(), eq, is: vi.fn().mockReturnThis(), maybeSingle: result }
     const update = vi.fn(() => query)
     from.mockReturnValue({ ...query, update })

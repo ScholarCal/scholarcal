@@ -31,7 +31,11 @@ export type AskInput = {
 
 export type AskMeeting = {
   ref: string
-  meeting_id: string
+  /** null for a note someone shared with the owner (ORG-007); see note_id. */
+  meeting_id: string | null
+  /** ORG-007: set when this source is a note another user shared with the owner. */
+  note_id?: string
+  author?: string
   title: string
   started_at: string | null
   participants: MeetingParticipant[]
@@ -39,7 +43,7 @@ export type AskMeeting = {
   cited: boolean
 }
 
-export type AskClarify = { question: string; options: Array<{ ref: string; meeting_id: string; label: string }> }
+export type AskClarify = { question: string; options: Array<{ ref: string; meeting_id: string | null; label: string }> }
 
 export type AskResponse = {
   reply: string
@@ -52,6 +56,8 @@ export type AskResponse = {
 export type AskOutcome = { status: 'answered' | 'fallback' | 'no_match'; response: AskResponse }
 
 export const MAX_ASK_MEETINGS = 5
+/** ORG-007: notes other people shared with the owner, added after the meetings. */
+export const MAX_ASK_SHARED_NOTES = 2
 /** ~12k tokens of evidence at ~4 characters per token. */
 export const EVIDENCE_CHAR_BUDGET = 48_000
 /**
@@ -297,6 +303,9 @@ export type MeetingEvidence = {
   notes?: string[]
   excerpts: string[]
   appLink: string
+  /** ORG-007: this evidence is a note another user shared with the owner. */
+  noteId?: string
+  author?: string
 }
 
 export function formatMeetingDate(iso: string | null, timeZone = 'UTC'): string {
@@ -351,6 +360,11 @@ export function pickExcerpts(
 
 /** One meeting's evidence block, within its share of the budget. */
 export function renderEvidence(meeting: MeetingEvidence, budget: number): string {
+  if (meeting.noteId) {
+    const head = `### [${meeting.ref}] ${meeting.dateLabel} — Note "${meeting.title}" written by ${meeting.author ?? 'another ScholarCal user'} and shared with the owner`
+    const each = Math.max(200, Math.floor((budget - head.length) / Math.max(meeting.notes?.length ?? 1, 1)) - 10)
+    return truncate([head, ...(meeting.notes ?? []).map((note) => `"""\n${truncate(note, each)}\n"""`)].join('\n'), budget)
+  }
   const lines = [`### [${meeting.ref}] ${meeting.dateLabel} — ${meeting.title}`]
   if (meeting.participants.length) lines.push(`Participants: ${meeting.participants.map(participantLabel).join(', ')}`)
   if (meeting.people.length) lines.push(`People named in this meeting's notes: ${meeting.people.join(', ')}`)
@@ -391,7 +405,9 @@ export function buildAnswerPrompt(question: string, meetings: MeetingEvidence[],
   const index = meetings.map((meeting) => `[${meeting.ref}] ${meeting.dateLabel} — ${meeting.title}`).join('\n')
   return {
     system: ANSWER_SYSTEM_PROMPT,
-    user: `Today is ${today}.\nQuestion: ${question}\n\nCandidate meetings:\n${index}\n\nEvidence:\n${evidence}`,
+    user: `Today is ${today}.\nQuestion: ${question}\n\nCandidate meetings:\n${index}\n\nEvidence:\n${evidence}${meetings.some((meeting) => meeting.noteId)
+      ? '\n\nSome evidence blocks are notes another ScholarCal user wrote and shared with the owner. Cite them by label like the meetings, and say whose note it is (e.g. "Fran\'s note [M3] says…").'
+      : ''}`,
   }
 }
 
@@ -502,27 +518,32 @@ export class KnowledgeAsker {
     const since = input.since ?? parsed.since
     const until = input.until ?? parsed.until
 
-    const { candidates, indexPending } = await this.findCandidates(userId, question, parsed, since, until)
+    const { candidates, indexPending, sharedNotes } = await this.findCandidates(userId, question, parsed, since, until)
     // A date guess from the question that rules everything out is dropped, not trusted.
     const usedGuess = !input.since && !input.until && (parsed.since || parsed.until)
-    const fallbackSearch = candidates.length === 0 && usedGuess
+    const fallbackSearch = candidates.length === 0 && sharedNotes.length === 0 && usedGuess
       ? await this.findCandidates(userId, question, parsed, null, null)
       : null
     const ranked = (fallbackSearch?.candidates ?? candidates).slice(0, MAX_ASK_MEETINGS)
+    const sharedHits = fallbackSearch ? fallbackSearch.sharedNotes : sharedNotes
     const pending = indexPending || Boolean(fallbackSearch?.indexPending)
-    if (ranked.length === 0) {
+    if (ranked.length === 0 && sharedHits.length === 0) {
       return { status: 'no_match', response: { reply: NO_MATCH_REPLY, meetings: [], index_pending: pending } }
     }
 
     const timeZone = await this.timezone(userId)
-    const evidence = await this.loadEvidence(userId, ranked, [...parsed.people.flatMap((person) => person.split(/\s+/)), ...parsed.topics], timeZone)
+    const evidence = ranked.length
+      ? await this.loadEvidence(userId, ranked, [...parsed.people.flatMap((person) => person.split(/\s+/)), ...parsed.topics], timeZone)
+      : []
+    evidence.push(...await this.loadSharedNoteEvidence(sharedHits, evidence.length, timeZone))
     if (evidence.length === 0) {
       return { status: 'no_match', response: { reply: NO_MATCH_REPLY, meetings: [], index_pending: pending } }
     }
     const refs = evidence.map((meeting) => meeting.ref)
     const meetingsFor = (cited: string[]) => evidence.map<AskMeeting>((meeting) => ({
       ref: meeting.ref,
-      meeting_id: meeting.meetingId,
+      meeting_id: meeting.noteId ? null : meeting.meetingId,
+      ...(meeting.noteId ? { note_id: meeting.noteId, author: meeting.author } : {}),
       title: meeting.title,
       started_at: meeting.startedAt,
       participants: meeting.participants,
@@ -548,7 +569,7 @@ export class KnowledgeAsker {
         question: answer.clarify.question,
         options: answer.clarify.options.map((ref) => {
           const meeting = evidence.find((item) => item.ref === ref)!
-          return { ref, meeting_id: meeting.meetingId, label: `${meeting.dateLabel} — ${meeting.title}` }
+          return { ref, meeting_id: meeting.noteId ? null : meeting.meetingId, label: `${meeting.dateLabel} — ${meeting.title}` }
         }),
       }
     }
@@ -582,10 +603,62 @@ export class KnowledgeAsker {
         perSource: 3,
       },
     })
+    // ORG-007: notes other people shared with the owner are answered from as
+    // notes, never through the author's meetings (those stay private).
+    const own = search.results.filter((hit) => !hit.shared)
+    const sharedNotes = search.results.filter((hit) => hit.shared && hit.source_type === 'note')
     return {
-      candidates: rankMeetingCandidates(parsed.people, direct, groupHitsByMeeting(search.results)),
+      candidates: rankMeetingCandidates(parsed.people, direct, groupHitsByMeeting(own)),
       indexPending: search.index.pending,
+      sharedNotes,
     }
+  }
+
+  /** Shared notes become their own evidence blocks, labelled after the meetings. */
+  private async loadSharedNoteEvidence(hits: KnowledgeHit[], offset: number, timeZone: string): Promise<MeetingEvidence[]> {
+    const byNote = new Map<string, KnowledgeHit[]>()
+    for (const hit of hits) {
+      if (!hit.author) continue
+      byNote.set(hit.source_id, [...(byNote.get(hit.source_id) ?? []), hit])
+    }
+    const picked = [...byNote.entries()]
+      .sort(([, a], [, b]) => (b[0]?.score ?? 0) - (a[0]?.score ?? 0))
+      .slice(0, MAX_ASK_SHARED_NOTES)
+    const evidence: MeetingEvidence[] = []
+    for (const [noteId, noteHits] of picked) {
+      const author = noteHits[0].author!
+      // The search RPC checked access a moment ago; read only those chunks, from the author's index.
+      const { data, error } = await this.db
+        .from('knowledge_chunks')
+        .select('source_id,chunk_index,content')
+        .eq('user_id', author.id)
+        .eq('source_type', 'note')
+        .eq('source_id', noteId)
+        .in('chunk_index', noteHits.map((hit) => hit.chunk_index))
+        .limit(3)
+      if (error) throw new Error(error.message)
+      const bodies = ((data ?? []) as Array<{ content: string }>).map((row) => chunkBody(row.content)).filter(Boolean)
+      if (bodies.length === 0) continue
+      evidence.push({
+        ref: `M${offset + evidence.length + 1}`,
+        meetingId: '',
+        noteId,
+        author: author.name,
+        title: noteHits[0].title || 'Untitled note',
+        startedAt: noteHits[0].occurred_at,
+        dateLabel: formatMeetingDate(noteHits[0].occurred_at, timeZone),
+        participants: [],
+        people: [],
+        headline: null,
+        summary: null,
+        decisions: [],
+        actionItems: [],
+        notes: bodies,
+        excerpts: [],
+        appLink: `/notes/${noteId}`,
+      })
+    }
+    return evidence
   }
 
   private async listMeetings(userId: string, since: string | null, until: string | null): Promise<SessionRow[]> {

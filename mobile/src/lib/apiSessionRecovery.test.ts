@@ -56,7 +56,7 @@ describe('NTF-023 an explicit sign-out clears the notifications already on the p
 
   it('TC-NTF-023-01: Sign out and Delete account clear delivered notifications before the session ends', () => {
     const signOut = settings.slice(settings.indexOf('const signOut = async'), settings.indexOf('const deleteAccount'))
-    expect(signOut).toMatch(/await releaseDevicePush\(\)[\s\S]*await clearDeliveredNotifications\(\)[\s\S]*await supabase\.auth\.signOut\(\)/)
+    expect(signOut).toMatch(/await releaseDevicePush\(\)[\s\S]*await clearDeliveredNotifications\(\)[\s\S]*await supabase\.auth\.signOut\(\{ scope: 'local' \}\)/)
     const remove = settings.slice(settings.indexOf('const deleteAccount'), settings.indexOf('const openPublicPage'))
     expect(remove).toMatch(/await clearDeliveredNotifications\(\)\s+await supabase\.auth\.signOut\(\)/)
   })
@@ -64,5 +64,15 @@ describe('NTF-023 an explicit sign-out clears the notifications already on the p
   it('TC-NTF-023-02: clearing uses the push plugin and never throws', () => {
     const clear = native.slice(native.indexOf('export async function clearDeliveredNotifications'))
     expect(clear).toMatch(/PushNotifications\.removeAllDeliveredNotifications\(\)\.catch\(\(\) => undefined\)/)
+  })
+})
+
+describe('SEC-017 signing out ends the session on this device only', () => {
+  it('TC-SEC-017-01: the iPhone and the web app both sign out with local scope', () => {
+    const settings = readFileSync(path.resolve(__dirname, '../screens/SettingsScreen.tsx'), 'utf8')
+    const web = readFileSync(path.resolve(__dirname, '../../../src/providers/AuthProvider.tsx'), 'utf8')
+    const phone = settings.slice(settings.indexOf('const signOut = async'), settings.indexOf('const deleteAccount'))
+    expect(phone).toContain("signOut({ scope: 'local' })")
+    expect(web).toContain("auth.signOut({ scope: 'local' })")
   })
 })

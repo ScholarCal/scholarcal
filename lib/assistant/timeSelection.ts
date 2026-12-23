@@ -15,6 +15,13 @@ export function readTiming(raw: unknown) {
   return result.success ? result.data : undefined
 }
 
+// Replies that put nothing on the calendar. A stray timing tag on one must not
+// turn it into "What time works for you?" (AST-076).
+const UNTIMED_ACTIONS: ReadonlySet<unknown> = new Set(['answer', 'greet', 'draft_email', 'send_email'])
+export function needsTiming(action: unknown): boolean {
+  return !UNTIMED_ACTIONS.has(action)
+}
+
 // Profile seam. Broader availability lets the model consider a personal morning
 // while working hours still rank unspecified requests.
 export function searchHours(preferences: SchedulingPreferences) {

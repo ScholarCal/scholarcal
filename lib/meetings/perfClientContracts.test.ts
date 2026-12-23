@@ -16,7 +16,9 @@ describe('meetings page reads (PERF-002)', () => {
   it('TC-PERF002-03: selecting a meeting does not rebuild loadMeetings (no list reload)', () => {
     // selectedId in the deps re-created loadMeetings, which the realtime effect
     // depends on, so every click refetched the meeting list.
-    expect(loadMeetings).toMatch(/\}, \[hideFailedMeetings\]\)/)
+    // Only list filters belong in the deps: the failed-meetings toggle and the
+    // organization filter (ORG-008) reload the list by design.
+    expect(loadMeetings).toMatch(/\}, \[hideFailedMeetings, organizationFilter\]\)/)
     expect(loadMeetings).not.toMatch(/\[[^\]]*selectedId[^\]]*\]\)/)
     expect(loadMeetings).toContain('setSelectedId((current) => current ?? rows[0].id)')
   })

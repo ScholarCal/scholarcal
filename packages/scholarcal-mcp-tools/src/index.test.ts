@@ -105,6 +105,27 @@ describe('ScholarCal MCP calendar + event management tools', () => {
     ])
   })
 
+  it('TC-ORG-010-05: organization tools map to the public organization routes', async () => {
+    const ORG_ID = '22222222-2222-4222-8222-222222222222'
+    const toolClient = ok()
+    const client = await connectedClient(toolClient)
+    const names = (await client.listTools()).tools.map((tool) => tool.name)
+    expect(names).toEqual(expect.arrayContaining(['list_organizations', 'create_organization', 'invite_organization_member']))
+    await client.callTool({ name: 'list_organizations', arguments: {} })
+    await client.callTool({ name: 'create_organization', arguments: { name: 'Xynprize' } })
+    await client.callTool({ name: 'invite_organization_member', arguments: { organization_id: ORG_ID, email: 'fran@example.com', role: 'viewer' } })
+    await client.callTool({ name: 'create_calendar', arguments: { name: 'Team', organization_id: ORG_ID } })
+    expect(toolClient.mock.calls).toEqual([
+      ['/api/public/v1/organizations', { method: 'GET' }],
+      ['/api/public/v1/organizations', { method: 'POST', body: JSON.stringify({ name: 'Xynprize' }) }],
+      [`/api/public/v1/organizations/${ORG_ID}/members`, { method: 'POST', body: JSON.stringify({ email: 'fran@example.com', role: 'viewer' }) }],
+      ['/api/public/v1/calendars', { method: 'POST', body: JSON.stringify({ name: 'Team', organization_id: ORG_ID }) }],
+    ])
+    const bad = await client.callTool({ name: 'invite_organization_member', arguments: { organization_id: 'nope', email: 'fran@example.com' } })
+    expect(bad.isError).toBe(true)
+    expect(toolClient).toHaveBeenCalledTimes(4)
+  })
+
   it('create_event forwards calendar_id and recurrence_rule', async () => {
     const toolClient = ok()
     const client = await connectedClient(toolClient)
@@ -124,6 +145,37 @@ describe('ScholarCal MCP calendar + event management tools', () => {
       calendar_id: '33333333-3333-3333-3333-333333333333',
       recurrence_rule: 'FREQ=WEEKLY;COUNT=8',
     })
+  })
+
+  it('TC-MCP-004-01: request_meeting_with_contact posts to the A2A meeting-request route', async () => {
+    const toolClient = ok()
+    const client = await connectedClient(toolClient)
+    await client.callTool({
+      name: 'request_meeting_with_contact',
+      arguments: {
+        contact: 'Fran',
+        title: 'Founder review',
+        duration_minutes: 60,
+        preferred_dates: ['2026-12-29'],
+        exact_time: '10:00',
+        idempotency_key: '7c1a3b9e-2f4d-4e8a-9b6c-1d2e3f4a5b6c',
+      },
+    })
+    const [path, init] = toolClient.mock.calls[0]
+    expect(path).toBe('/api/public/v1/meeting-requests')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body)).toMatchObject({ contact: 'Fran', duration_minutes: 60, exact_time: '10:00' })
+  })
+
+  it('TC-MCP-004-02: create_event tells agents it notifies nobody and points meetings with people to request_meeting_with_contact', async () => {
+    const client = await connectedClient(ok())
+    const tools = (await client.listTools()).tools
+    const createEvent = tools.find(t => t.name === 'create_event')
+    const request = tools.find(t => t.name === 'request_meeting_with_contact')
+    expect(createEvent?.description).toMatch(/notifies nobody/)
+    expect(createEvent?.description).toMatch(/request_meeting_with_contact/)
+    expect(request?.description).toMatch(/not create_event/)
+    expect(request?.description).toMatch(/Never sends email/)
   })
 
   it('get_planning_context forwards a day_start/day_end window', async () => {
@@ -487,6 +539,28 @@ it('TC-API-NOTE-WRITE-MCP-01: creates and updates notes through the scoped publi
   })
 })
 
+it('TC-ORG-007-MCP-01: share_note shares with many recipients, lists and revokes; notes take organization and event links', async () => {
+  const toolClient = vi.fn().mockResolvedValue({ content: [{ type: 'text', text: '{}' }] })
+  const client = await connectedClient(toolClient)
+  const noteId = '00000000-0000-4000-8000-000000000001'
+  const userId = '00000000-0000-4000-8000-000000000002'
+  const recipients = [{ recipient: 'Fran', permission: 'edit' }, { recipient: 'sam@example.com' }]
+  await client.callTool({ name: 'share_note', arguments: { note_id: noteId, recipients, permission: 'view' } })
+  expect(toolClient).toHaveBeenLastCalledWith(`/api/public/v1/notes/${noteId}/shares`, {
+    method: 'POST', body: JSON.stringify({ recipients, permission: 'view' }),
+  })
+  await client.callTool({ name: 'share_note', arguments: { note_id: noteId } })
+  expect(toolClient).toHaveBeenLastCalledWith(`/api/public/v1/notes/${noteId}/shares`, { method: 'GET' })
+  await client.callTool({ name: 'share_note', arguments: { note_id: noteId, revoke_user_id: userId } })
+  expect(toolClient).toHaveBeenLastCalledWith(`/api/public/v1/notes/${noteId}/shares?shared_with_user_id=${userId}`, { method: 'DELETE' })
+
+  const links = { organization_id: userId, linked_event_id: noteId }
+  await client.callTool({ name: 'create_note', arguments: { title: 'Writeup', ...links } })
+  expect(toolClient).toHaveBeenLastCalledWith('/api/public/v1/notes', { method: 'POST', body: JSON.stringify({ title: 'Writeup', ...links }) })
+  await client.callTool({ name: 'update_note', arguments: { note_id: noteId, expected_version: 2, organization_id: null } })
+  expect(toolClient).toHaveBeenLastCalledWith(`/api/public/v1/notes/${noteId}`, { method: 'PATCH', body: JSON.stringify({ expected_version: 2, organization_id: null }) })
+})
+
 it('TC-STD-010-MCP-01: send_flashcards passes cards and the bubble request to the public route', async () => {
   const toolClient = vi.fn().mockResolvedValue({ content: [{ type: 'text', text: '{}' }] })
   const client = await connectedClient(toolClient)
@@ -556,4 +630,49 @@ it('IOS-024 list_agent_notes reads only the requested page', async () => {
   expect(tool?.annotations?.readOnlyHint).toBe(true)
   await client.callTool({ name: 'list_agent_notes', arguments: { offset: 25 } })
   expect(http).toHaveBeenCalledWith('/api/public/v1/agent-notes?offset=25', { method: 'GET' })
+})
+
+describe('ORG-010 organization assignment tools', () => {
+  const ok = () => vi.fn().mockResolvedValue({ content: [{ type: 'text', text: '{"success":true}' }] })
+  const event = '0a000000-0000-4000-8000-000000000002'
+  const job = '0a000000-0000-4000-8000-000000000001'
+
+  it('TC-ORG-010-15: assign_event, list_assignments and set_event_work_status call the public routes', async () => {
+    const http = ok()
+    const client = await connectedClient(http)
+    await client.callTool({ name: 'assign_event', arguments: { event_id: event, assignee: 'Fran', instructions: 'Review PRs', depends_on_event_id: job } })
+    await client.callTool({ name: 'list_assignments', arguments: { event_id: event } })
+    await client.callTool({ name: 'list_assignments', arguments: { include_done: true } })
+    await client.callTool({ name: 'list_assignments', arguments: {} })
+    await client.callTool({ name: 'set_event_work_status', arguments: { event_id: job, status: 'done', links: ['https://github.com/o/r/pull/1'] } })
+    expect(http.mock.calls.map(([path, init]) => [path, init.method, init.body && JSON.parse(init.body)])).toEqual([
+      [`/api/public/v1/events/${event}/assignments`, 'POST', { assignee: 'Fran', instructions: 'Review PRs', depends_on_event_id: job }],
+      [`/api/public/v1/events/${event}/assignments`, 'GET', undefined],
+      ['/api/public/v1/assignments?include_done=1', 'GET', undefined],
+      ['/api/public/v1/assignments', 'GET', undefined],
+      [`/api/public/v1/events/${job}/work`, 'POST', { status: 'done', links: ['https://github.com/o/r/pull/1'] }],
+    ])
+  })
+
+  it('TC-ORG-010-16: descriptions say who is notified and how', async () => {
+    const tools = (await (await connectedClient(ok())).listTools()).tools
+    const assign = tools.find(t => t.name === 'assign_event')
+    const work = tools.find(t => t.name === 'set_event_work_status')
+    expect(assign?.description).toMatch(/notifies the assignee in-app and by push, never by email/i)
+    expect(work?.description).toMatch(/status done with links notifies reviewers waiting on that event/)
+    expect(tools.find(t => t.name === 'list_assignments')?.annotations?.readOnlyHint).toBe(true)
+  })
+})
+
+describe('ORG-010 skill doc', () => {
+  it('TC-ORG-010-17: /skill.md documents assign and hand-off with the example flow', async () => {
+    const { readFileSync } = await import('node:fs')
+    const skill = readFileSync('skills/scholarcal/SKILL.md', 'utf8').replace(/\r\n/g, '\n')
+    const section = skill.slice(skill.indexOf('## Organizations: assign and hand off work'), skill.indexOf('## Undo safely'))
+    for (const text of ['assign_event', 'set_event_work_status', 'list_assignments', 'depends_on_event_id', 'never by email', 'status: "done"']) {
+      expect(section).toContain(text)
+    }
+    expect(section.indexOf('`create_event`')).toBeLessThan(section.indexOf('2. `assign_event`'))
+    expect(section.indexOf('2. `assign_event`')).toBeLessThan(section.indexOf('3. When the job finishes, `set_event_work_status`'))
+  })
 })

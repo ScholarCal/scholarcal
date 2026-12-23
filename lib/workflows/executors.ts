@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { StepResult } from './types'
 import { HELD_EMAIL_NOTICE, heldEmailDesk } from '@/lib/mail/heldEmails'
 import { currentAgentFeature } from '@/lib/integrations/googleMcp/origin'
+import { addCalendarDays, crossesMidnight } from '@/lib/scheduling/validate'
 import { commitEvent } from '@/lib/scheduling/commitEvent'
 import { expandCoreRecurrence } from '@/lib/scheduling/recurrence'
 import { upsertContactFromEvent } from '@/lib/contacts/autoPopulate'
@@ -14,8 +15,14 @@ import { syncEventReminderQueue } from '@/lib/notifications/reminderQueue'
 import { generateStudyBlocks, DEFAULT_PREFERENCES as STUDY_PLANNER_DEFAULTS } from '@/lib/planning/studyPlanner'
 import { loadSchedulingPreferences } from '@/lib/scheduling/schedulingPreferences'
 import { getTimezoneOffsetMinutes } from '@/lib/utils/timezone'
-import { resolveWritableCalendarDestination } from '@/lib/sharedCalendars/destination'
-import { destinationColumnValue, planRelocation, type RelocatableEvent } from '@/lib/scheduling/eventRelocation'
+import { PERSONAL_CALENDAR_ID, resolveWritableCalendarDestination } from '@/lib/sharedCalendars/destination'
+import {
+  destinationColumnValue,
+  normalizeCalendarId,
+  planRelocation,
+  type RelocatableEvent,
+  type RelocationSelection,
+} from '@/lib/scheduling/eventRelocation'
 
 export async function executeMcpToolCall(
   supabase: SupabaseClient,
@@ -620,8 +627,10 @@ export async function executeUpdateEvent(
       const endOffset = timezone !== 'UTC' ? getTimezoneOffsetString(endCalendarDate, '00:00', timezone) : 'Z'
       endIso = new Date(`${endCalendarDate}T00:00:00${endOffset}`).toISOString()
     } else if (end_time !== undefined) {
-      const endOffset = timezone !== 'UTC' ? getTimezoneOffsetString(nextDate, end_time, timezone) : 'Z'
-      endIso = new Date(`${nextDate}T${end_time}:00${endOffset}`).toISOString()
+      // 11:30 PM to 12:30 AM ends on the next day (AST-077).
+      const endDay = crossesMidnight(startClock, end_time) ? addCalendarDays(nextDate, 1) : nextDate
+      const endOffset = timezone !== 'UTC' ? getTimezoneOffsetString(endDay, end_time, timezone) : 'Z'
+      endIso = new Date(`${endDay}T${end_time}:00${endOffset}`).toISOString()
     } else {
       // "Move the quiz to 11am" gives a start and no end. Preserve the event's
       // duration rather than its old end clock-time — reusing the stored 10:00
@@ -1108,6 +1117,53 @@ export async function executeRespondToNegotiation(
  * Trust default is `confirm`, per MASTER_SPEC section 3: a bulk mutation
  * requires separate explicit confirmation, and this one is also a disclosure.
  */
+// AST-080: PostgREST returns at most 1000 rows per request (db-max-rows), so the
+// candidates are filtered in the query and read page by page. Reading the owner's
+// events unfiltered with .limit(2000) silently dropped everything past row 1000.
+const RELOCATION_PAGE_SIZE = 1000
+const RELOCATION_MAX_CANDIDATES = 10000
+const RELOCATION_WRITE_CHUNK = 200
+
+function escapeIlike(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`)
+}
+
+async function loadRelocationCandidates(
+  supabase: SupabaseClient,
+  userId: string,
+  selection: RelocationSelection,
+): Promise<{ ok: true; rows: RelocatableEvent[] } | { ok: false; message: string }> {
+  const rows: RelocatableEvent[] = []
+  for (let from = 0; from < RELOCATION_MAX_CANDIDATES; from += RELOCATION_PAGE_SIZE) {
+    let query: any = supabase
+      .from('user_events')
+      .select('id, user_id, title, start_time, shared_calendar_id, source, status')
+      .eq('user_id', userId)
+
+    if (selection.eventIds && selection.eventIds.length > 0) {
+      // Explicit ids override every other filter, as in matchesSelection.
+      query = query.in('id', [...selection.eventIds])
+    } else {
+      if (selection.source) query = query.eq('source', selection.source)
+      if (selection.fromCalendarId) {
+        query = normalizeCalendarId(selection.fromCalendarId) === PERSONAL_CALENDAR_ID
+          ? query.is('shared_calendar_id', null)
+          : query.eq('shared_calendar_id', selection.fromCalendarId)
+      }
+      if (selection.titleContains) query = query.ilike('title', `%${escapeIlike(selection.titleContains)}%`)
+      if (selection.startsOnOrAfter) query = query.gte('start_time', selection.startsOnOrAfter)
+      if (selection.startsBefore) query = query.lt('start_time', selection.startsBefore)
+    }
+
+    const { data, error } = await query.order('id').range(from, from + RELOCATION_PAGE_SIZE - 1)
+    if (error) return { ok: false, message: error.message }
+    const page = (data ?? []) as RelocatableEvent[]
+    rows.push(...page)
+    if (page.length < RELOCATION_PAGE_SIZE) break
+  }
+  return { ok: true, rows }
+}
+
 export async function executeRelocateEvents(
   supabase: SupabaseClient,
   userId: string,
@@ -1138,13 +1194,17 @@ export async function executeRelocateEvents(
   const resolved = await resolveWritableCalendarDestination(supabase, userId, targetCalendarId)
   if (!resolved.ok) return { status: 'failed', error: resolved.message }
 
-  const { data: candidates, error } = await supabase
-    .from('user_events')
-    .select('id, user_id, title, start_time, shared_calendar_id, source, status')
-    .eq('user_id', userId)
-    .limit(2000)
+  const selection: RelocationSelection = {
+    ...(source ? { source } : {}),
+    ...(fromCalendarId ? { fromCalendarId } : {}),
+    ...(titleContains ? { titleContains } : {}),
+    ...(startsOnOrAfter ? { startsOnOrAfter } : {}),
+    ...(startsBefore ? { startsBefore } : {}),
+    ...(eventIds && eventIds.length > 0 ? { eventIds } : {}),
+  }
 
-  if (error) return { status: 'failed', error: `Could not read events: ${error.message}` }
+  const candidates = await loadRelocationCandidates(supabase, userId, selection)
+  if (!candidates.ok) return { status: 'failed', error: `Could not read events: ${candidates.message}` }
 
   const plan = planRelocation({
     userId,
@@ -1153,29 +1213,28 @@ export async function executeRelocateEvents(
       name: resolved.destination.name,
       role: resolved.destination.kind === 'personal' ? 'personal' : (resolved.destination.role ?? 'editor'),
     },
-    selection: {
-      ...(source ? { source } : {}),
-      ...(fromCalendarId ? { fromCalendarId } : {}),
-      ...(titleContains ? { titleContains } : {}),
-      ...(startsOnOrAfter ? { startsOnOrAfter } : {}),
-      ...(startsBefore ? { startsBefore } : {}),
-      ...(eventIds && eventIds.length > 0 ? { eventIds } : {}),
-    },
-    candidates: (candidates ?? []) as RelocatableEvent[],
+    selection,
+    candidates: candidates.rows,
   })
 
   if (!plan.ok) return { status: 'failed', error: plan.refusal.message }
 
   const movingIds = plan.plan.moving.map((event) => event.id)
-  const { error: writeError } = await supabase
-    .from('user_events')
-    .update({ shared_calendar_id: destinationColumnValue(plan.plan.destination) })
-    .in('id', movingIds)
-    // Re-asserted at the write, not only in the plan: the plan ran on rows read
-    // a moment ago, and ownership is the thing that must not be raced.
-    .eq('user_id', userId)
+  // Written in chunks so a large move never builds an id list too long for one request URL.
+  for (let i = 0; i < movingIds.length; i += RELOCATION_WRITE_CHUNK) {
+    const { error: writeError } = await supabase
+      .from('user_events')
+      .update({ shared_calendar_id: destinationColumnValue(plan.plan.destination) })
+      .in('id', movingIds.slice(i, i + RELOCATION_WRITE_CHUNK))
+      // Re-asserted at the write, not only in the plan: the plan ran on rows read
+      // a moment ago, and ownership is the thing that must not be raced.
+      .eq('user_id', userId)
 
-  if (writeError) return { status: 'failed', error: `Move failed: ${writeError.message}` }
+    if (writeError) {
+      const note = i > 0 ? ` ${i} of ${movingIds.length} events were already moved.` : ''
+      return { status: 'failed', error: `Move failed: ${writeError.message}.${note}` }
+    }
+  }
 
   return {
     status: 'completed',

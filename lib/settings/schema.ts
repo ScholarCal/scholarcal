@@ -106,6 +106,14 @@ export const userSettingsSchema = z.object({
   mobile_onboarding_version: z.number().int().min(0).nullable().optional(),
 
   /**
+   * SEC-018 / IOS-028: whether this account's data may go to AI companies, and
+   * which disclosure it answered. Null or absent means never asked. Kept out of
+   * SETTINGS_DEFAULTS so a database without the columns still creates rows.
+   */
+  ai_data_consent: z.enum(['granted', 'declined']).optional(),
+  ai_data_consent_version: z.number().int().min(1).optional(),
+
+  /**
    * The owner's birthday as YYYY-MM-DD, or null. A year of 0001 means day and
    * month only, so no age is shown. Optional: rows predating the column read as
    * null.

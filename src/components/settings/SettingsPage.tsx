@@ -9,6 +9,7 @@ const SETTINGS_TABS = [
   'account',
   'notifications',
   'feed',
+  'organizations',
   'rules',
   'agents',
   'api-keys',
@@ -27,6 +28,7 @@ import { Loader2, Save, RotateCcw, LogOut } from 'lucide-react';
 import { toast } from '@/components/ui/use-toast';
 import { GeneralSettings } from './GeneralSettings';
 import { NotificationSettings } from './NotificationSettings';
+import { OrganizationsSettings } from './OrganizationsSettings';
 import { AccountSettings } from './AccountSettings';
 import { IntegrationsSettings } from './IntegrationsSettings';
 import { CalendarFeedSettings } from './CalendarFeedSettings';
@@ -259,6 +261,7 @@ export function SettingsPage() {
             <TabsTrigger value="account" data-tour="settings-account">Account</TabsTrigger>
             <TabsTrigger value="notifications" data-tour="settings-notifications">Notifications</TabsTrigger>
             <TabsTrigger value="feed">Calendar Feed</TabsTrigger>
+            <TabsTrigger value="organizations">Organizations</TabsTrigger>
             <TabsTrigger value="rules" data-tour="settings-rules">AI Rules</TabsTrigger>
             <TabsTrigger value="agents" data-tour="settings-agents">Agents</TabsTrigger>
             <TabsTrigger value="api-keys">API Keys</TabsTrigger>
@@ -296,6 +299,10 @@ export function SettingsPage() {
 
           <TabsContent value="feed">
             <CalendarFeedSettings />
+          </TabsContent>
+
+          <TabsContent value="organizations">
+            <OrganizationsSettings />
           </TabsContent>
 
           <TabsContent value="rules">

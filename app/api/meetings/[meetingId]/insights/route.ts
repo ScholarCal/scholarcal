@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { aiPermissionGate } from '@/lib/privacy/aiConsent'
 import { filtersAdminQuestions, insightFocus, isInsightMode } from '@/lib/meetings/insightModes'
 import { parseModelJson } from '@/lib/meetings/modelJson'
 import { readFile } from 'node:fs/promises'
@@ -193,6 +194,8 @@ export async function POST(
     const auth = await authenticateRequest(request)
     if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const { supabase, user } = auth
+    const aiDenied = await aiPermissionGate(user.id)
+    if (aiDenied) return aiDenied
 
     const db = supabase as any
     const { data: meeting, error: meetingError } = await db

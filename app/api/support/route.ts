@@ -1,5 +1,6 @@
 import { randomBytes, createHash } from 'node:crypto'
 import { after, type NextRequest, NextResponse } from 'next/server'
+import { isAiAllowed } from '@/lib/privacy/aiConsent'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { resolveFreshBillingTier } from '@/lib/billing/serverEntitlements'
@@ -108,7 +109,11 @@ export async function POST(request: NextRequest) {
     )
     if (!ref) return fail('Ticket unavailable or closed.', 404)
     if (creating)
-      after(() => service.triage(ref, body).catch(() => console.warn('Support triage unavailable', ref)))
+      after(async () => {
+        // SEC-018: the triage draft is written by an AI company; a person still reads the ticket.
+        if (user && !(await isAiAllowed(user.id))) return
+        await service.triage(ref, body).catch(() => console.warn('Support triage unavailable', ref))
+      })
     return respond({ ref })
   } catch {
     return fail('Feedback is temporarily unavailable. Please retry.', 503)

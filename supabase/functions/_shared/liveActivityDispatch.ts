@@ -54,23 +54,39 @@ async function retire(db: Db, userId: string, token: string) {
  * imports of the same class share one), and only for calendars the user did
  * not untick for the companion.
  */
-export async function startLiveActivity(db: Db, send: LiveActivitySend, row: ReminderRow, now: number): Promise<'started' | 'pending' | 'skipped' | 'duplicate' | 'no_tokens' | 'failed'> {
+export async function startLiveActivity(db: Db, send: LiveActivitySend, row: ReminderRow, now: number, target?: { token: string; notice: string }): Promise<'started' | 'pending' | 'skipped' | 'duplicate' | 'no_tokens' | 'failed'> {
   const prefs = await liveActivityPrefs(db, row.user_id)
   const event = liveActivityEventFrom(row.payload, now, prefs.enabled)
   if (!event) return 'skipped'
   if (prefs.hidden && !calendarSelected(await eventCalendarKey(db, row.user_id, event.eventId), prefs.hidden)) return 'skipped'
-  const { data: tokens } = await db.from('live_activity_tokens').select('token')
+  const { data: tokens } = target ? { data: [target] } : await db.from('live_activity_tokens').select('token')
     .eq('user_id', row.user_id).eq('kind', 'push_to_start').eq('enabled', true).limit(10)
   if (!tokens?.length) return 'no_tokens'
   const title = withEventEmoji(event.title, eventEmoji({ title: event.title }))
   const { data: inserted, error } = await db.from('live_activity_sessions').upsert({
     user_id: row.user_id, event_id: event.eventId, title, dedupe_key: liveActivityDedupeKey(event.title, event.starts),
+    ...(target ? { start_notice: target.notice } : {}),
     starts_at: new Date(event.starts).toISOString(), start_body: row.body, start_state: bannerState(title, event.starts),
   }, { onConflict: 'user_id,dedupe_key', ignoreDuplicates: true }).select('id')
   if (error) return 'skipped'
-  if (!inserted?.length) return 'duplicate'
+  if (!inserted?.length) {
+    if (!target) return 'duplicate'
+    // Other phones share the session for reconciliation. A later reminder
+    // must not create another activity for the same event.
+    const { data } = await db.from('live_activity_sessions').select('start_notice')
+      .eq('user_id', row.user_id).eq('dedupe_key', liveActivityDedupeKey(event.title, event.starts)).maybeSingle()
+    if (data?.start_notice !== target.notice) return 'duplicate'
+  }
   const banner: LiveActivityEvent = { ...event, title }
   const payload = liveActivityStartPayload(banner, { title, body: row.body }, now)
+  // The caller owns fallback for this phone. Never enqueue a start retry
+  // behind an alert, or delete a session shared with another phone.
+  if (target) {
+    const result = await send(target.token, payload, event.starts)
+    if (result.ok) return 'started'
+    if (result.retireToken) await retire(db, row.user_id, target.token)
+    return 'failed'
+  }
   let delivered = false
   const pending: string[] = []
   for (const { token } of tokens) {
@@ -87,6 +103,13 @@ export async function startLiveActivity(db: Db, send: LiveActivitySend, row: Rem
   // Every token was dead: drop the reservation so a duplicate import's reminder can still start it.
   await db.from('live_activity_sessions').delete().eq('id', inserted[0].id)
   return 'failed'
+}
+
+export function countdownStarter(db: Db, send: LiveActivitySend, row: ReminderRow, now: number, notice: string) {
+  if (row.payload?.kind !== 'event_reminder') return undefined
+  return async (token: string) => ({
+    ok: await startLiveActivity(db, send, row, now, { token, notice }) === 'started',
+  })
 }
 
 /** What a banner shows: its start and title. Devices whose last known state differs get an update. */

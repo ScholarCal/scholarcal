@@ -1,5 +1,6 @@
 import React from 'react'
 import { AppPurpose } from './AppPurpose'
+import { DISCORD_INVITE_URL } from '@/lib/brand/community'
 import Link from 'next/link'
 import { BrandLogo } from '../brand/BrandLogo'
 import { Separator } from '../ui/separator'
@@ -9,6 +10,7 @@ const FOOTER_SECTIONS = [
     title: 'Product',
     links: [
       { label: 'Features', href: '/product' },
+      { label: 'Learn', href: '/learn' },
       { label: 'Pricing', href: '/pricing' },
       { label: 'Integrations', href: '/integrations' },
       { label: 'Download apps', href: '/download' },
@@ -50,7 +52,7 @@ const FOOTER_SECTIONS = [
 
 export function MarketingFooter() {
   return (
-    <footer className="marketing-footer border-t border-white/10 bg-[#070B14] text-[#F7F8FC]">
+    <footer data-marketing-footer className="marketing-footer border-t border-white/10 bg-[#070B14] text-[#F7F8FC]">
       <div className="container px-4 py-14 md:px-6 md:py-16">
         <div className="grid gap-14 lg:grid-cols-[minmax(0,1.15fr)_minmax(32rem,1fr)] lg:gap-16">
           <div className="max-w-2xl">
@@ -108,10 +110,19 @@ export function MarketingFooter() {
           <AppPurpose />
         </div>
         <div className="flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-left">
-          <p className="text-xs text-[#7E899C]">
-            &copy; {new Date().getFullYear()} ScholarCal. All rights reserved.
-          </p>
+          <div className="space-y-1 text-xs text-[#7E899C]">
+            <p>&copy; {new Date().getFullYear()} ScholarCal. All rights reserved.</p>
+            <p>ScholarCal™ and the ScholarCal logo are our trademarks.</p>
+          </div>
           <div className="flex items-center gap-2">
+          <a
+            href={DISCORD_INVITE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-9 items-center rounded-full border border-white/10 px-3 text-sm text-[#9CA6B8] transition-colors hover:border-[#4F8CFF]/50 hover:bg-[#4F8CFF]/10 hover:text-white"
+          >
+            Discord ↗
+          </a>
           <a
             href="https://x.com/scholar_cal?s=11"
             target="_blank"

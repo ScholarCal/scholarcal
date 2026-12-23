@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { aiPermissionGate } from '@/lib/privacy/aiConsent'
 import { authenticateRequest } from '@/lib/auth/requestAuth'
 import { startMeetingSchema } from '@/lib/meetings/schema'
 import { isMeetingsV1Enabled } from '@/lib/meetings/featureFlags'
@@ -26,6 +27,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized', code: 'AUTH_REQUIRED' }, { status: 401 })
     }
     const { supabase, user } = auth
+    const aiDenied = await aiPermissionGate(user.id)
+    if (aiDenied) return aiDenied
 
     const body = await request.json().catch(() => null)
     const parsed = startMeetingSchema.safeParse(body)

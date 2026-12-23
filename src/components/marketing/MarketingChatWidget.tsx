@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowUp, ChevronRight, X } from 'lucide-react'
 import { CalendarCompanion } from './CalendarCompanion'
 import { starters, type View } from '@/lib/marketing/shared'
+import { footerLift } from '@/lib/marketing/chatWidgetPosition'
 import './assistantGlow.css'
 
 async function request(body: object) {
@@ -31,6 +32,27 @@ export function MarketingChatWidget() {
   const bottom = useRef<HTMLDivElement>(null)
   const launcher = useRef<HTMLButtonElement>(null)
   const sequence = useRef(0)
+  const [lift, setLift] = useState(0)
+  useEffect(() => {
+    const footer = document.querySelector<HTMLElement>('[data-marketing-footer]')
+    if (!footer) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      setLift(footerLift(footer.getBoundingClientRect().top, window.innerHeight))
+    }
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    update()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+    }
+  }, [])
   const read = useCallback(async () => {
     const id = ++sequence.current
     try {
@@ -123,6 +145,7 @@ export function MarketingChatWidget() {
   return (
     <div
       className="fixed bottom-5 right-4 z-50 sm:bottom-7 sm:right-7"
+      style={!open && lift ? { transform: `translateY(-${lift}px)` } : undefined}
       onKeyDown={(e) => {
         if (e.key === 'Escape') close()
       }}

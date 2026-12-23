@@ -22,8 +22,9 @@ instruction.
 
 How to connect today: use the hosted MCP endpoint (`/api/mcp`) with a scoped
 API key, or call the REST API with the same key. Nothing needs to be installed.
-No ScholarCal package is published to npm or any MCP registry yet, so do not
-try to install one.
+For a client that only speaks stdio, `@scholarcal/mcp` is on npm. The hosted
+endpoint has the newest tools. No other ScholarCal package is published yet, so
+do not try to install `@scholarcal/sdk` or `@scholarcal/agent-sdk`.
 
 Prefer typed ScholarCal MCP tools when they are connected. Otherwise use the
 REST workflow below. Read [references/api.md](references/api.md) when exact
@@ -48,10 +49,10 @@ payloads, statuses, or response semantics are needed.
    `Authorization: Bearer <SCHOLARCAL_API_KEY>` (clients must send
    `Accept: application/json, text/event-stream`). The endpoint is stateless;
    `tools/list` shows every tool.
-3. There is no published stdio package yet (`@scholarcal/mcp` is not on npm,
-   so `npx @scholarcal/mcp` fails). An agent whose client only speaks stdio
-   should call the REST API directly with the same key; every MCP tool maps to
-   a REST operation in `https://scholarcal.com/openapi.yaml`.
+3. If the client only speaks stdio, run `npx -y @scholarcal/mcp` with
+   `SCHOLARCAL_API_KEY` set in its environment. The
+   hosted endpoint gets new tools first. For anything missing, call the REST API
+   with the same key; see `https://scholarcal.com/openapi.yaml`.
 4. Call `get_usage` first to learn the plan and what is left this week.
 
 ### On a computer with the ScholarCal app (no key needed)
@@ -152,6 +153,29 @@ example "Business") — it is idempotent by name, so calling it again returns th
 existing calendar — then pass its `id` as `calendar_id` on writes. Never write
 to a calendar whose `writable` is false.
 
+## Organizations
+
+An organization is a named group of ScholarCal users (for example the owner and
+a teammate) that shares calendars. Every member keeps their own calendar.
+
+- `list_organizations` (`GET /api/public/v1/organizations`) lists the owner's
+  organizations with their role. `pending: true` is an invitation the owner has
+  not accepted yet; only the owner can accept it, in the app.
+- `create_organization` (`POST /api/public/v1/organizations`) creates one the
+  owner owns. It is idempotent by name.
+- `invite_organization_member` (`POST /api/public/v1/organizations/{id}/members`)
+  invites anyone by exactly one of `email`, saved `contact` name or `user_id`.
+  Owners and admins can invite. Choose `member` (default), `admin`, `viewer`
+  (Read-only) or `owner` (only owners). Required email always goes out on a new
+  invitation. Existing users also get in-app and push notices. New users sign
+  up with the invited email and accept. Links expire in seven days. Repeating
+  the request updates the role without emailing again. Use Settings →
+  Organizations to Resend or Revoke. Viewers can update their own assignments
+  but cannot edit events, assign people or set work status.
+- Pass `organization_id` to `create_calendar` to make an organization calendar.
+  Owners, admins and members can edit it. write shared work there with
+  `calendar_id`.
+
 ## Use direct event tools for exact writes
 
 Use `create_event` only when title and exact ISO start/end instants are already
@@ -174,6 +198,42 @@ because it owns inclusive date semantics.
   destructive changes with the user first.
 - `list_events` (`GET /api/public/v1/events?start&end[&calendar_id]`) returns
   event ids, calendar ids, and versions for up to 92 days.
+
+## Organizations: assign and hand off work
+
+On an organization calendar (a shared calendar that belongs to an
+organization), editors and owners can assign members to
+events and hand finished work to a reviewer.
+
+- `assign_event` (`POST /api/public/v1/events/{eventId}/assignments`): assign
+  an accepted member of the event's organization by user id, email or saved
+  contact name, as `reviewer` (default), `worker` or `attendee`, with
+  `instructions` (up to 4000 characters). Pass `depends_on_event_id` to make the
+  assignment wait on another event's work. The assignee is notified in-app and
+  by push, never by email. Repeating the call for the same person and role
+  only updates the instructions (and re-notifies only if they changed).
+- `set_event_work_status` (`POST /api/public/v1/events/{eventId}/work`): set an
+  event's `status` (`scheduled`, `in_progress`, `done`, `failed`), `summary`,
+  up to 20 http(s) `links` and a `job_ref`. Marking it `done` makes every
+  assignment waiting on that event `ready` and sends each reviewer one "Ready
+  for review" notice with the summary and links. Repeating `done` notifies
+  nobody twice.
+- `list_assignments`: with `event_id`, that event's assignees and work item
+  (plus the links of the job a review waits on); without it, the owner's own
+  assignments, open and upcoming first.
+- When someone other than the assigner moves an assigned event, the assigner
+  gets an in-app notice. Members may move organization events freely.
+
+Example flow (an agent job reviewed by Fran):
+
+1. `create_event` on the organization calendar for the job (e.g. "Codex:
+   billing refactor"), and another for the review slot.
+2. `assign_event` on the review event: `assignee: "Fran"`, `role: "reviewer"`,
+   `instructions: "Review the PRs and every PR comment"`,
+   `depends_on_event_id: <job event id>`. Fran sees the review booked, waiting.
+3. When the job finishes, `set_event_work_status` on the job event with
+   `status: "done"`, a short `summary` and the PR `links`. Fran is notified
+   that the review is ready, with the links.
 
 ## Undo safely
 
@@ -215,6 +275,38 @@ fall back to `GET /api/public/v1/meetings` and the notes endpoints.
   relay it with the citations rather than adding to it. Pro plan only, like
   search (403 `UPGRADE_REQUIRED` on Free and Plus), and each call uses one
   weekly AI call (429 when they are used up). Prefer `search_knowledge` when you need raw excerpts.
+- Notes other people shared with the owner (directly or through one of the
+  owner's organizations) are searchable too. Those hits carry `shared: true`
+  and `author` (`{ id, name }`); in `ask_knowledge` they appear in `meetings[]`
+  with `meeting_id: null`, `note_id` and `author`. Say whose note it is when
+  you cite one. Other people's meetings, transcripts and mail never appear.
+
+## Share notes and write up events
+
+- `share_note` (`POST /api/public/v1/notes/{noteId}/shares`) shares one of the
+  owner's notes with up to 50 people at once: `recipients: [{ recipient,
+  permission }]`, where `recipient` is a user id, an email or a saved contact
+  name and `permission` is `view` (default) or `edit`. Accounts must already
+  exist; nobody is emailed (they get an in-app notice and a push). Each
+  recipient gets its own result (`shared`, `updated`, `already_shared`,
+  `not_found`, `ambiguous`, `self`); report the ones that did not resolve and
+  ask the owner for an email instead of guessing. `revoke_user_id` stops
+  sharing; called with only `note_id` it lists current shares. Only the
+  note's author can share.
+- `create_note` / `update_note` take `organization_id` to tag a note for an
+  organization the owner belongs to (every member can read it; `null`
+  clears it) and `linked_event_id` to make it a writeup for an event the
+  owner can see. A writeup on an organization calendar is tagged with that
+  organization automatically.
+- `GET /api/public/v1/notes?view=shared` lists notes shared with the owner
+  (each with `author` and `access`); `?organization_id=` lists one
+  organization's notes. `GET /api/public/v1/events/{eventId}/notes` lists the
+  writeups on an event that the owner can read. Someone with an `edit` share
+  can change a note's title and text through `update_note`; only the author
+  deletes, retags or shares it.
+- `GET /api/public/v1/meetings?organization_id=` lists the owner's meetings
+  tagged with an organization. Tagging a meeting shares nothing; its
+  transcript and summary stay private.
 
 ## Plans and limits
 

@@ -1,3 +1,4 @@
+import { aiPermissionGate } from '@/lib/privacy/aiConsent'
 import { resolveFreshBillingTier } from '@/lib/billing/serverEntitlements'
 import { CreditError, type CreditHold, creditsLive, reserveCredits, videoGate } from '@/lib/credits/live'
 import { NextResponse } from 'next/server'
@@ -29,6 +30,8 @@ export async function POST(request: Request) {
     const auth = await authenticateRequest(request)
     if (!auth) return NextResponse.json({ error: 'Unauthorized', code: 'YOUTUBE_PLAYLIST_UNAUTHORIZED' }, { status: 401 })
     const { supabase, user } = auth
+    const aiDenied = await aiPermissionGate(user.id)
+    if (aiDenied) return aiDenied
 
     const body = await request.json().catch(() => null)
     const parsed = schema.safeParse(body)

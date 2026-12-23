@@ -113,7 +113,8 @@ Create the App Store Connect record with:
 Complete the current age-rating questionnaire truthfully, declare that the app
 does not track users, and publish App Privacy answers matching the bundled
 privacy manifest: name, email, phone, user ID, device identifier, purchase
-history, other user content, audio, and product interaction. All are linked to
+history, other user content, audio, product interaction, contacts, emails or text
+messages, photos or videos, customer support, and other usage data. All are linked to
 the account for app functionality; product interaction is also used for
 analytics.
 

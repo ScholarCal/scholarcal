@@ -6,6 +6,7 @@ Plan in plain language, combine Canvas deadlines with Google Calendar and Outloo
 
 ## Agent connections
 
+- [Learn](https://scholarcal.com/learn) has articles about ScholarCal and Web3, and guides to study planning, agent setup, desktop messaging and A2A pairing.
 - [For agents and developers](https://scholarcal.com/agents) covers pairing, permissions, verified machines and FAQs.
 - [A2A agent card](https://scholarcal.com/.well-known/agent-card.json) lists skills and authentication. The [legacy card](https://scholarcal.com/.well-known/agent.json) is identical.
 - [A2A endpoint](https://scholarcal.com/api/a2a) accepts signed requests from paired agents. Contacts exchange availability decisions, never calendar contents. Owners confirm meeting proposals.

@@ -1,3 +1,4 @@
+import { DISCORD_INVITE_URL } from '@/lib/brand/community'
 import Link from 'next/link'
 import Image from 'next/image'
 import { Button } from '@/components/ui/button'
@@ -10,6 +11,7 @@ import {
 } from '@/lib/marketing/heroLayout'
 
 interface HeroProps extends HeroCopy {
+  showDiscord?: boolean
   alternate?: HeroCopy
   primaryCTA: { label: string; href: string }
   secondaryCTA?: { label: string; href: string }
@@ -32,6 +34,7 @@ interface HeroProps extends HeroCopy {
 export function Hero({
   title,
   subtitle,
+  showDiscord,
   alternate,
   primaryCTA,
   secondaryCTA,
@@ -91,6 +94,13 @@ export function Hero({
                     className={cn(HERO_VISUAL_CTA_BUTTON_CLASSES, 'marketing-secondary-button')}
                   >
                     <Link href={secondaryCTA.href}>{secondaryCTA.label}</Link>
+                  </Button>
+                )}
+                {showDiscord && (
+                  <Button asChild variant="outline" size="lg" className={cn(HERO_VISUAL_CTA_BUTTON_CLASSES, 'marketing-secondary-button')}>
+                    <a href={DISCORD_INVITE_URL} target="_blank" rel="noopener noreferrer">
+                      Join the Discord
+                    </a>
                   </Button>
                 )}
               </div>

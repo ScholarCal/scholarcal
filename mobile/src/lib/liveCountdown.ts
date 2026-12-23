@@ -1,3 +1,4 @@
+import { iosInstallation } from './iosInstallation'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import type { CalendarEvent } from '../types'
 import { createTokenRegistrar, knownNativeTokens, liveActivityTokenBody, rememberNativeToken, stopTokenRegistrations, type LiveActivityTokenBody } from './liveActivityTokens'
@@ -106,7 +107,7 @@ const registeredTokens = new Set<string>()
  */
 export async function registerLiveActivityTokens(post: (path: string, body: unknown) => Promise<unknown>): Promise<() => void> {
   if (Capacitor.getPlatform() !== 'ios') return () => {}
-  const registrar = createTokenRegistrar((body) => post('/api/notifications/live-activity', body), { onTracked: (token) => registeredTokens.add(token) })
+  const registrar = createTokenRegistrar((body) => post('/api/notifications/live-activity', { ...body, ...iosInstallation() }), { onTracked: (token) => registeredTokens.add(token) })
   const accept = (body: LiveActivityTokenBody | null) => {
     if (!body) return
     rememberNativeToken(body)

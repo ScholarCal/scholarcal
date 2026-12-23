@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { aiPermissionGate } from '@/lib/privacy/aiConsent'
 import { authenticateRequest } from '@/lib/auth/requestAuth'
 import { getElevenLabsConfig, sanitizeSpeechText } from '@/lib/voice/tts'
 import { resolveFreshBillingTier } from '@/lib/billing/serverEntitlements'
@@ -17,6 +18,8 @@ export async function POST(request: Request) {
   if (!auth) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  const aiDenied = await aiPermissionGate(auth.user.id)
+  if (aiDenied) return aiDenied
 
   let rawBody: unknown
   try {

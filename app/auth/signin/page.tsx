@@ -144,7 +144,7 @@ function SignInContent() {
       {/* Main Content */}
       <div className="relative z-10 mx-auto flex min-h-screen w-[250px] flex-col justify-center py-6 [@media(min-height:641px)]:pt-40">
         <div className="text-center space-y-3 mb-6 max-w-[250px]">
-          <h2 className="text-2xl font-bold">Welcome to ScholarCal</h2>
+          <h2 className="text-2xl font-bold">Welcome to ScholarCal<sup aria-hidden="true" className="ml-0.5 text-[0.5em] font-medium">™</sup></h2>
           <p className="text-sm text-gray-400">Sign in to access your personal AI scheduling agent</p>
         </div>
 
@@ -186,7 +186,8 @@ function SignInContent() {
             )
           })}
 
-          <WalletAuth />
+          {/* WAL-003: always listed with the other sign-in buttons, styled like them. */}
+          <WalletAuth buttonClassName="inline-flex h-9 w-full items-center justify-center rounded-md border px-4 py-2 text-sm shadow-sm transition-colors !bg-transparent hover:!bg-gray-900 !text-white border-gray-700 hover:border-gray-500 font-medium disabled:opacity-50" />
           {continueInBrowser && !error && (
             <p className="text-xs text-gray-300 text-center" role="status">
               Finish signing in in your browser (Touch ID works there). ScholarCal will open again when you&apos;re done.
@@ -201,6 +202,9 @@ function SignInContent() {
 
           <p className="text-[11px] text-gray-500 text-center">
             Already have an account? Sign in as usual and link your wallet in Settings first.
+          </p>
+          <p className="text-[11px] text-gray-500 text-center">
+            Want to use a different login? Sign in as usual first, then connect it in Settings → Account to keep your events.
           </p>
         </div>
       </div>

@@ -1,5 +1,6 @@
+import { aiPermissionGate } from '@/lib/privacy/aiConsent'
 import { loadCalendarHealth } from '@/lib/integrations/calendarHealth'
-import { pastQuestion, readTiming, searchHours, suggestedTime } from '@/lib/assistant/timeSelection'
+import { needsTiming, pastQuestion, readTiming, searchHours, suggestedTime } from '@/lib/assistant/timeSelection'
 import { usageFromChatCompletion } from '@/lib/credits/providerCost'
 import { CreditError, type CreditHold, reserveCredits } from '@/lib/credits/live'
 // Design principles:
@@ -985,6 +986,8 @@ async function handleSchedulePost(req: Request) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
     }
     const { supabase, user } = auth
+    const aiDenied = await aiPermissionGate(user.id)
+    if (aiDenied) return aiDenied
     const sandbox = req.headers.get('x-simulation-calendar')
     if (sandbox && (sandbox !== process.env.ASSISTANT_SIMULATION_CALENDAR || !UUID_PATTERN.test(sandbox)
       || auth.authMode !== 'api_key' || !sessionId || history.length || jarvisMode)) {
@@ -1733,6 +1736,7 @@ async function handleSchedulePost(req: Request) {
       if (crowded.success) parsed = { action: 'workflow', steps: crowded.data.preferred_events.map(params => ({ action: 'create_event', params })) }
     }
     const preliminaryAction = (parsed as { action?: unknown } | null)?.action
+    if (!needsTiming(preliminaryAction)) timing = undefined
     if (timing?.day_part === 'night' && preliminaryAction === 'ask_clarification') {
       return NextResponse.json({ stage: 'clarification', assistant_message: 'What time at night works for you?', time_options: [] })
     }

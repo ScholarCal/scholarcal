@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { aiPermissionGate } from '@/lib/privacy/aiConsent'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { authenticateAgentKey } from '@/lib/publicApi/agentAuth'
@@ -65,6 +66,8 @@ export class ScheduleImports {
         if (failure || !data.user) return error('Sign in to import a schedule.', 401)
         owner = data.user.id
       }
+      const aiDenied = await aiPermissionGate(owner)
+      if (aiDenied) return aiDenied
       const service = new ScheduleImports(createAdminClient() as unknown as ScheduleImports['db'], owner)
       return await (id === undefined ? service.propose(request) : service.confirm(request, id))
     } catch {

@@ -34,6 +34,10 @@ function workerDb({
     if (table === 'user_settings') {
       return { select: vi.fn(() => ({ in: vi.fn(async () => ({ data: settings, error: null })) })) }
     }
+    if (table === 'ios_surface_claims') return {
+      upsert: () => ({ select: async () => ({ data: [{}] }) }),
+      delete: () => { const chain = { eq: () => chain }; return chain },
+    }
     if (table === 'notification_subscriptions') {
       return {
         select: vi.fn(() => ({
@@ -228,6 +232,30 @@ describe('dispatchDueNotifications', () => {
     )
   })
 
+  it('TC-ORG-002-N01: delivers an organization invite push with its Settings links', async () => {
+    const payload = {
+      kind: 'organization_invite',
+      organization_id: '22222222-2222-4222-8222-222222222222',
+      url: '/settings?tab=organizations',
+      deep_link: 'scholarcal://settings/organizations',
+    }
+    const { db, rpc } = workerDb({
+      jobs: [job({ entity_type: 'organization', channel: 'push', title: 'Organization invitation', payload })],
+      settings: [{ user_id: 'user-1', notify_push: true }],
+      subscriptions: [{ channel: 'mobile_push', provider: 'apns', endpoint: 'native-device-token', p256dh: null, auth: null }],
+    })
+    const deliverPush = vi.fn(async () => ({ success: true, provider_message_id: 'push-1', error: null, disable_subscription: false }))
+
+    const result = await dispatchDueNotifications({ db, now: NOW, dependencies: { deliverPush } })
+
+    expect(result).toMatchObject({ sent: 1, failed: 0 })
+    expect(deliverPush).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'apns' }),
+      expect.objectContaining({ title: 'Organization invitation', data: expect.objectContaining(payload) }),
+    )
+    expect(rpc).toHaveBeenCalledWith('complete_notification_job', expect.objectContaining({ p_success: true }))
+  })
+
   it('TC-NOTIF-WORKER-06: a channel switched off after enqueue is never delivered', async () => {
     const { db, rpc } = workerDb({
       jobs: [job({ channel: 'push' })],
@@ -259,6 +287,16 @@ describe('dispatchDueNotifications', () => {
       p_success: false,
       p_error_code: 'SYNCED_EVENT_REMINDERS_DISABLED',
     }))
+  })
+
+  it('ORG-013: a transactional payload cannot override disabled email for other queue jobs', async () => {
+    const { db } = workerDb({
+      jobs: [job({ channel: 'email', payload: { transactional: true, kind: 'organization_invite' } })],
+      settings: [{ user_id: 'user-1', notify_email: false }],
+    })
+    const deliverEmail = vi.fn()
+    await dispatchDueNotifications({ db, now: NOW, dependencies: { deliverEmail } })
+    expect(deliverEmail).not.toHaveBeenCalled()
   })
 
   it('TC-NOTIF-WORKER-08: includes the logged-out response link in email delivery', async () => {

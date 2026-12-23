@@ -91,6 +91,11 @@ body {
   letter-spacing: -0.3px;
 }
 
+.sp-header-title sup {
+  font-size: 0.55em;
+  line-height: 0;
+}
+
 .sp-header-btn {
   background: transparent;
   border: none;

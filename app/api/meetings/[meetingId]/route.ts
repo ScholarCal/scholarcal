@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { authenticateRequest } from '@/lib/auth/requestAuth'
 import { loadLectureNotes, type LectureNotes } from '@/lib/meetings/lectureNotes'
+import { meetingOrganizationPatchSchema, setMeetingOrganization } from '@/lib/notes/orgTags'
+import { sharingErrorResponse } from '@/lib/notes/sharingHttp'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ meet
 
     const { data: meeting, error: meetingError } = await db
       .from('meeting_sessions')
-      .select('id,title,status,started_at,stopped_at,summary_status,recommendations_status,transcript_status,metadata')
+      .select('id,title,status,started_at,stopped_at,summary_status,recommendations_status,transcript_status,metadata,organization_id')
       .eq('id', meetingId)
       .eq('user_id', user.id)
       .maybeSingle()
@@ -99,5 +101,24 @@ export async function GET(request: Request, { params }: { params: Promise<{ meet
     })
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Failed to load meeting detail' }, { status: 500 })
+  }
+}
+
+// ORG-008: tag (or clear) the owner's meeting with an organization they
+// belong to. Tagging shares nothing: the recording, transcript and summary
+// stay private to the owner.
+export async function PATCH(request: Request, { params }: { params: Promise<{ meetingId: string }> }) {
+  const auth = await authenticateRequest(request)
+  if (!auth) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const body = meetingOrganizationPatchSchema.safeParse(await request.json().catch(() => null))
+  if (!body.success) return NextResponse.json({ error: 'Send { organization_id: <id> | null }' }, { status: 400 })
+  try {
+    const { meetingId } = await params
+    const meeting = await setMeetingOrganization(auth.supabase as any, auth.user.id, meetingId, body.data.organization_id)
+    return NextResponse.json({ success: true, data: meeting })
+  } catch (error) {
+    const known = sharingErrorResponse(error)
+    if (known) return known
+    return NextResponse.json({ error: 'Could not tag the meeting' }, { status: 500 })
   }
 }
