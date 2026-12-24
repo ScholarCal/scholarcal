@@ -57,6 +57,15 @@ describe('native push payloads', () => {
 })
 
 describe('native push delivery', () => {
+  it('NTF-027: only device jobs collapse by thread on APNs', async () => {
+    const request = vi.fn().mockResolvedValue({ status: 200, headers: {}, body: '' })
+    for (const kind of ['device_job', 'event_reminder']) {
+      const data = { kind, thread_id: 'thread-1', notification_job_id: 'queue-1' }
+      await deliverApnsPush('phone', { ...payload, data }, { authorization: 'test', topic: 'test', request })
+    }
+    expect(request.mock.calls.map(call => call[2]['apns-collapse-id'])).toEqual(['thread-1', 'queue-1'])
+  })
+
   it('delivers APNs over the injected HTTP/2 transport', async () => {
     const request = vi.fn().mockResolvedValue({
       status: 200,

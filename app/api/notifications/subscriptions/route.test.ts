@@ -16,7 +16,9 @@ const mockFrom = vi.fn((table: string) => {
   }
 })
 
+const mockRpc = vi.fn()
 const mockSupabase = {
+  rpc: mockRpc,
   auth: { getUser: mockGetUser },
   from: mockFrom,
 }
@@ -154,6 +156,19 @@ describe('NTF-026 one phone belongs to one account', () => {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   }))
   const phone = { channel: 'mobile_push', provider: 'apns', token: 'apns-device-token-for-one-phone' }
+
+  it('NTF-027: rotates APNs tokens by installation and keeps account transfer scoped to the new token', async () => {
+    const installation_id = '11111111-1111-4111-8111-111111111111'
+    mockRpc.mockReturnValue({ single: async () => ({ data: { id: 'sub-1' }, error: null }) })
+    for (const token of [phone.token, 'replacement-token-for-phone']) {
+      expect((await register({ ...phone, installation_id, token, device_label: 'ios ScholarCal app' })).status).toBe(200)
+      expect(mockRpc).toHaveBeenLastCalledWith('register_apns_installation', {
+        p_installation_id: installation_id, p_endpoint: token, p_device_label: 'ios ScholarCal app', p_enabled: true,
+      })
+      expect(adminDeletes).toContainEqual(['eq', 'endpoint', token])
+    }
+    expect(mockUpsert).not.toHaveBeenCalled()
+  })
 
   it('TC-NTF-026-06: registering a phone removes it from every other account', async () => {
     expect((await register(phone)).status).toBe(200)

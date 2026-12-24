@@ -1,4 +1,4 @@
-import { deliverSurface, surfaceKey } from '../_shared/iosSurface.ts'
+import { deliverSurface, surfaceKey, onePerInstallation, deviceJobCollapseId } from '../_shared/iosSurface.ts'
 import { normalizePushPrivateKey, pushPresentation, applePushPayload, reminderPushText } from '../_shared/pushPresentation.ts'
 import { APNS_HOSTS, apnsEnvironment, apnsSandboxFallbackEnabled, classifyFcmFailure, sendApnsWithFallback, summarizePushFanout, type ApnsAttempt } from '../_shared/pushTokenErrors.ts'
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
@@ -47,6 +47,8 @@ type PushSubscription = {
 }
 
 type StoredPushSubscription = {
+  installation_id?: string | null
+  updated_at?: string
   channel: 'web_push' | 'mobile_push'
   provider: 'webpush' | 'apns' | 'fcm' | 'onesignal' | null
   endpoint: string
@@ -195,7 +197,7 @@ async function deliverApnsPush(token: string, payload: PushPayload): Promise<Pus
     if (!topic) throw new Error('Missing APNS_BUNDLE_ID')
     const authorization = await getApnsJwt()
     const environment = apnsEnvironment(Deno.env.get('APNS_ENVIRONMENT'))
-    const collapse = collapseId(payload)
+    const collapse = deviceJobCollapseId(payload.data) ?? collapseId(payload)
     const headers = {
       authorization: `bearer ${authorization}`,
       'apns-topic': topic,
@@ -667,7 +669,7 @@ Deno.serve(async (req: Request) => {
           provider = 'push'
           const { data: subscriptions, error: subscriptionError } = await (supabase as any)
             .from('notification_subscriptions')
-            .select('channel,provider,endpoint,p256dh,auth,installation_id')
+            .select('channel,provider,endpoint,p256dh,auth,installation_id,updated_at')
             .eq('user_id', row.user_id)
             .eq('enabled', true)
             .limit(20)
@@ -679,7 +681,7 @@ Deno.serve(async (req: Request) => {
             deliveryError = 'No active push subscriptions found'
           } else {
             const results: PushDeliveryResult[] = []
-            for (const subscription of subscriptions) {
+            for (const subscription of onePerInstallation<StoredPushSubscription>(subscriptions)) {
               const key = surfaceKey(row.id, row.payload)
               const result = await deliverSurface(supabase, row.user_id, subscription, key, () => deliverPushSubscription(subscription as StoredPushSubscription, {
                 title: row.title,

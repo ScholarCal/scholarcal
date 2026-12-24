@@ -1,4 +1,4 @@
-import { deliverSurface, surfaceKey } from '../../supabase/functions/_shared/iosSurface'
+import { deliverSurface, surfaceKey, onePerInstallation } from '../../supabase/functions/_shared/iosSurface'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { SupabaseDeviceRepository } from '@/lib/devices/supabaseDeviceStores'
 import { deliverPushSubscription, retirePushSubscription, type StoredPushSubscription } from '@/lib/notifications/dispatchPush'
@@ -57,13 +57,13 @@ export class PushApprovalNotifier implements ApprovalNotifier {
   async asked(approval: PublicApproval, userId: string) {
     const startedAt = this.now().toISOString()
     const { data, error } = await (this.db as any).from('notification_subscriptions')
-      .select('channel,provider,endpoint,p256dh,auth,installation_id').eq('user_id', userId).eq('enabled', true).eq('channel', 'mobile_push').limit(20)
+      .select('channel,provider,endpoint,p256dh,auth,installation_id,updated_at').eq('user_id', userId).eq('enabled', true).eq('channel', 'mobile_push').limit(20)
     if (error) {
       await this.record(approval, userId, startedAt, [], `subscriptions: ${error.message}`)
       throw new Error(`approval push: ${error.message}`)
     }
     const payload = approvalPush(approval)
-    const results = await Promise.all(((data ?? []) as StoredPushSubscription[]).map(async (subscription) => {
+    const results = await Promise.all(onePerInstallation<StoredPushSubscription>(data ?? []).map(async (subscription) => {
       const result = await deliverSurface(this.db, userId, subscription, surfaceKey(approval.id, payload.data),
         () => this.deliver(subscription, payload),
         token => this.sendActivity(token, approvalActivityStartPayload(approval, this.now().getTime()), Date.parse(approval.expires_at)),
