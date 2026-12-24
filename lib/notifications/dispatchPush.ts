@@ -2,6 +2,8 @@ import { deliverMobilePush, type MobilePushResult } from './deliverMobilePush'
 import { deliverWebPush, type PushPayload, type PushSubscription } from './deliverPush'
 
 export type StoredPushSubscription = {
+  installation_id?: string | null
+  updated_at?: string
   channel: 'web_push' | 'mobile_push'
   provider: string | null
   endpoint: string

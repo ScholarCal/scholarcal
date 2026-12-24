@@ -56,22 +56,24 @@ export async function POST(request: Request) {
 
   const payload = parsed.data
   const endpoint = payload.channel === 'mobile_push' ? payload.token : payload.endpoint
-  const { data, error } = await (supabase as any)
-    .from('notification_subscriptions')
-    .upsert({
-      user_id: user.id,
-      channel: payload.channel,
-      provider: payload.provider ?? null,
-      endpoint,
-      ...(payload.channel === 'mobile_push' && payload.provider === 'apns' && payload.installation_id
-        ? { installation_id: payload.installation_id } : {}),
-      p256dh: payload.channel === 'web_push' ? payload.keys.p256dh : null,
-      auth: payload.channel === 'web_push' ? payload.keys.auth : null,
-      device_label: payload.device_label ?? null,
-      enabled: payload.enabled,
-    }, { onConflict: 'user_id,endpoint' })
-    .select('*')
-    .single()
+  const db = supabase as any
+  const { data, error } = payload.channel === 'mobile_push' && payload.provider === 'apns' && payload.installation_id
+    ? await db.rpc('register_apns_installation', {
+        p_installation_id: payload.installation_id,
+        p_endpoint: endpoint,
+        p_device_label: payload.device_label ?? null,
+        p_enabled: payload.enabled,
+      }).single()
+    : await db.from('notification_subscriptions').upsert({
+        user_id: user.id,
+        channel: payload.channel,
+        provider: payload.provider ?? null,
+        endpoint,
+        p256dh: payload.channel === 'web_push' ? payload.keys.p256dh : null,
+        auth: payload.channel === 'web_push' ? payload.keys.auth : null,
+        device_label: payload.device_label ?? null,
+        enabled: payload.enabled,
+      }, { onConflict: 'user_id,endpoint' }).select('*').single()
 
   if (error) {
     return NextResponse.json({ error: error.message, code: 'SUBSCRIPTION_UPSERT_FAILED' }, { status: 500 })

@@ -57,3 +57,22 @@ export async function deliverSurface(db: Db, user: string, phone: Phone, key: st
     .eq('user_id', user).eq('phone', claim.phone).eq('event_key', claim.event_key)
   return result
 }
+
+// Keep the newest registration even when an earlier attempt would release
+// its surface claim. A missing ID cannot distinguish two different phones.
+export function onePerInstallation<T extends { installation_id?: string | null; updated_at?: string }>(rows: T[]): T[] {
+  const newest = new Map<string, T>()
+  for (const row of rows) {
+    const id = row.installation_id
+    if (!id) continue
+    const previous = newest.get(id)
+    if (!previous || Date.parse(row.updated_at ?? '') > Date.parse(previous.updated_at ?? '')) newest.set(id, row)
+  }
+  return rows.filter(row => !row.installation_id || newest.get(row.installation_id) === row)
+}
+
+export function deviceJobCollapseId(data?: Record<string, unknown> | null) {
+  const thread = data?.thread_id
+  return data?.kind === 'device_job' && typeof thread === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(thread)
+    ? thread : null
+}

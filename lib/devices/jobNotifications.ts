@@ -34,7 +34,7 @@ export function deviceJobLink(id: string): string {
   return `scholarcal://agent-jobs/${id}`
 }
 
-export function deviceJobPush(message: Pick<PublicDeviceMessage, 'id' | 'to' | 'runtime' | 'body' | 'reply'>, outcome: DeviceJobOutcome): { title: string; body: string; data: Record<string, string> } {
+export function deviceJobPush(message: Pick<PublicDeviceMessage, 'id' | 'thread_id' | 'to' | 'runtime' | 'body' | 'reply'>, outcome: DeviceJobOutcome): { title: string; body: string; data: Record<string, string> } {
   const agent = (message.runtime && AGENT_LABEL[message.runtime]) || 'Agent'
   const machine = cut(oneLine(message.to.name) || 'your computer', 40)
   const title = outcome === 'answered'
@@ -47,7 +47,7 @@ export function deviceJobPush(message: Pick<PublicDeviceMessage, 'id' | 'to' | '
   return {
     title,
     body: body || 'Open ScholarCal to see the result.',
-    data: { kind: DEVICE_JOB_PUSH_KIND, device_message_id: message.id, status: outcome, deep_link: deviceJobLink(message.id) },
+    data: { kind: DEVICE_JOB_PUSH_KIND, device_message_id: message.id, thread_id: message.thread_id, status: outcome, deep_link: deviceJobLink(message.id) },
   }
 }
 

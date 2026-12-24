@@ -1,3 +1,4 @@
+import { onePerInstallation } from '../../supabase/functions/_shared/iosSurface'
 import { randomUUID } from 'node:crypto'
 import {
   deliverPushSubscription,
@@ -51,7 +52,7 @@ export async function sendTestNotification(
 
   const { data, error } = await db
     .from('notification_subscriptions')
-    .select('id,channel,provider,endpoint,p256dh,auth,device_label')
+    .select('id,channel,provider,endpoint,p256dh,auth,device_label,installation_id,updated_at')
     .eq('user_id', userId)
     .eq('enabled', true)
     .in('channel', ['mobile_push', 'web_push'])
@@ -63,7 +64,7 @@ export async function sendTestNotification(
   const results: TestNotificationResult[] = []
   // NTF-019: one push per requested type (the basic test by default).
   const variants = options.variants ?? resolveTestVariants(undefined) ?? []
-  for (const row of rows) {
+  for (const row of onePerInstallation(rows)) {
     let result: Awaited<ReturnType<Deliver>> | null = null
     for (const variant of variants) {
       const payload = variant.build(now)

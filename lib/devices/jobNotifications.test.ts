@@ -37,7 +37,7 @@ describe('DEV-041 a finished, failed or timed-out job reaches the owner\'s phone
     const done = deviceJobPush(message(), 'answered')
     expect(done.title).toBe('✅ Codex job on RXLA_PC_1 finished')
     expect(done.body).toBe('Removed 3 folders, 4.2 GB freed.')
-    expect(done.data).toEqual({ kind: 'device_job', device_message_id: JOB, status: 'answered', deep_link: `scholarcal://agent-jobs/${JOB}` })
+    expect(done.data).toEqual({ kind: 'device_job', device_message_id: JOB, thread_id: JOB, status: 'answered', deep_link: `scholarcal://agent-jobs/${JOB}` })
     expect(deviceJobPush(message({ runtime: 'claude-code', reply: 'npm test exited 1' }), 'failed').title).toBe('⚠️ Claude Code job on RXLA_PC_1 failed')
     const expired = deviceJobPush(message({ runtime: null, reply: null }), 'expired')
     expect(expired.title).toBe('⌛ Agent job on RXLA_PC_1 timed out')

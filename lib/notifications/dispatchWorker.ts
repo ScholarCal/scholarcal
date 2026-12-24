@@ -1,4 +1,4 @@
-import { deliverSurface, surfaceKey } from '../../supabase/functions/_shared/iosSurface'
+import { deliverSurface, surfaceKey, onePerInstallation } from '../../supabase/functions/_shared/iosSurface'
 import { countdownStarter } from '../../supabase/functions/_shared/liveActivityDispatch'
 import { deliverApnsLiveActivity } from './deliverMobilePush'
 import { deliverPushSubscription, retirePushSubscription, type StoredPushSubscription } from '@/lib/notifications/dispatchPush'
@@ -104,7 +104,7 @@ async function pushOutcome(
 ): Promise<DeliveryOutcome> {
   const { data: subscriptions, error } = await db
     .from('notification_subscriptions')
-    .select('channel,provider,endpoint,p256dh,auth,installation_id')
+    .select('channel,provider,endpoint,p256dh,auth,installation_id,updated_at')
     .eq('user_id', job.user_id)
     .eq('enabled', true)
     .limit(20)
@@ -131,7 +131,7 @@ async function pushOutcome(
   }
 
   const results: Awaited<ReturnType<typeof deliverPushSubscription>>[] = []
-  for (const subscription of subscriptions) {
+  for (const subscription of onePerInstallation<StoredPushSubscription>(subscriptions)) {
     const key = surfaceKey(job.id, job.payload)
     const result = await deliverSurface(db, job.user_id, subscription, key, () => deliver(subscription as StoredPushSubscription, {
       title: job.title,
