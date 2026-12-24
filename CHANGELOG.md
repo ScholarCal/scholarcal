@@ -5,6 +5,7 @@ All notable changes to ScholarCal will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [2.9.0] — Unreleased
+- Specified opt-in peer agent messages, recipient controls and isolated delivery for connected contacts (PAM-001..008). Database rollout pending.
 - Calendar feeds accept Apple Calendar's `webcal://` share links instead of failing with ICAL_URL_NOT_ALLOWED, and feed events keep their own timezone, so a 2 PM Eastern iCloud event no longer shows at 9 AM (ICS-001, ICS-002).
 - The privacy policy lists MetaMask (ConsenSys) as a third-party service for MetaMask sign-in without the browser extension, with the MetaMask Connect copyright notice (WAL-003).
 - Invite anyone to an organization by email, grant Read-only access, and resend or revoke seven-day invitations from Settings (ORG-012–016).

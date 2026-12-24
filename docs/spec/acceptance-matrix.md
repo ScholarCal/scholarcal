@@ -1141,3 +1141,16 @@ With a live owner, one provisioned key, app and agent operations, and a pending 
 |---|---|---|---|---|
 | ACC-NEWS-001 | Exclusions and global opt-out | NEWS-001 | lib/campaigns/newsletter/newsletter.test.ts | passing |
 | ACC-NEWS-002 | Allowlisted sender, fixed Reply-To, first-name and fallback previews with literal-token approval, escaped rendering with paragraph and line breaks, audience-bound approval and single dispatch per slug | NEWS-002 | lib/campaigns/newsletter/*.test.ts | passing |
+
+## Peer agent messages
+
+| Acceptance ID | Behavior | Requirement | Test | Status |
+|---|---|---|---|---|
+| ACC-PAM-001 | Exact contact and reciprocal trust, generic refusal | PAM-001 | supabase/tests/peer_agent_messages.sql and route tests | planned |
+| ACC-PAM-002 | Recipient selects a verified target, can mute, block and revoke | PAM-002 | supabase/tests/peer_agent_messages.sql | planned |
+| ACC-PAM-003 | Exact approval, replay and hourly limits | PAM-003 | supabase/tests/peer_agent_messages.sql and route tests | planned |
+| ACC-PAM-004 | Signed delivery, expiry and one answer | PAM-004 | supabase/tests/peer_agent_messages.sql and companion tests | planned |
+| ACC-PAM-005 | Peer text cannot enter CLI or owner session | PAM-005 | companion tests | planned |
+| ACC-PAM-006 | Participants only, audit and generic push | PAM-006 | supabase/tests/peer_agent_messages.sql | planned |
+| ACC-PAM-007 | API and MCP exchange lossless turns in both formats | PAM-007 | route and MCP tests | planned |
+| ACC-PAM-008 | Two accounts see a thread on web, iPhone and TUI, outsider denied | PAM-008 | manual | manual |

@@ -3393,3 +3393,11 @@ capabilities:
       - "2026-12-23, 9fa9d533: newsletter.test.ts covers sender defaults, overrides, rejection before claim and header hashing. Campaign suites passed (45 tests). Strict focused TypeScript and ESLint passed. No live delivery."
       - "2026-12-23, 05be2b5a: issue.test.ts, newsletter.test.ts and campaign suites passed (35 tests). Strict focused TypeScript and ESLint passed. SQL and live delivery untested."
       - "2026-12-23, 52977f5c: lib/campaigns/newsletter/newsletter.test.ts and campaign suites passed (15 tests). Local fixture dry run and browser previews verified. SQL and live delivery untested."
+
+  - id: "agents.peer_messages"
+    area: "agents"
+    status: "planned"
+    target_requirements: ["PAM-001", "PAM-002", "PAM-003", "PAM-004", "PAM-005", "PAM-006", "PAM-007", "PAM-008"]
+    current: >-
+      TODO Verify pair consent, isolated device delivery, server and MCP behavior
+      and client parity. Migration and live testing pending.
