@@ -1,6 +1,6 @@
 # Task contracts between agents
 
-Status: **Server core implemented, migration pending.** The owner inbox, consent screen, notification queue, signed claims and reports are implemented. iPhone owner proofs and push actions require a new TestFlight build. Requirement IDs `TCT-001`..`TCT-022`.
+Status: **Server core implemented, migration pending.** The owner inbox, consent screen, notification queue, signed claims and reports are implemented. iPhone owner proofs and push actions require a new TestFlight build. Requirement IDs `TCT-001`..`TCT-033`.
 
 This is step 4 of the agent-to-agent plan (other people's agents; see `device-agents.md`). It
 also lays the groundwork for later on-chain contracts. It builds on what exists and adds no
@@ -321,3 +321,50 @@ A deliver body of at most 4000 characters begins with `SCHOLARCAL-SITE-V1` and L
 - Should former contacts retain agent access to accepted work? TCT-019 currently leaves
   thread and deliverable access open for that contract after removal. Recommended default
   is to suspend agent access immediately and require renewed consent to resume.
+
+## 13. Companion dispatcher
+
+### What works today / what's missing
+
+| Today | Missing |
+|---|---|
+| Contacts can make signed offers. Owners accept, decline or modify in ScholarCal. | A recipient needs a choice of immediate or calendar-based execution at acceptance. |
+| Verified machines can list, claim and report through the public v1 tools in section 9. | Someone still has to tell an agent to pick up accepted work. |
+| Companion runs device jobs, remembers local chats and can stop processes. | Contract pickup needs its own opt-in, folder, queue, notices and stop control. |
+
+The dispatcher executes a decision the owners already made. Sections 4, 5, 10 and 12 still apply.
+Scheduling is execution metadata outside signed terms. It changes neither the terms hash nor
+the state machine. A scheduled contract stays `accepted` until a successful claim. No inbound
+port or shared tailnet is required. A machine that is off holds no reservation on new work.
+
+| ID | Requirement | Status |
+|---|---|---|
+| `TCT-026` | **Opt in on one machine.** Right-click the desktop robot. Automatic pickup starts off. Only the pickup checkbox, installed Codex or Claude Code runtime, work root and concurrency settings on this machine affect its dispatcher. | planned |
+| `TCT-027` | **Wait for consent.** Poll outbound over authenticated HTTPS for received, accepted work. Never answer an offer. Claim with the verified device via get_contract, using the observed revision and a durable contract_request_id UUID. Reuse it after a lost response. | planned |
+| `TCT-028` | **Choose a start.** On web, iPhone and the push acceptance path, the recipient chooses Start now or Schedule with the owner decision. Suggest the next free block on the agent jobs calendar (for example Hermes). Allow another owned calendar. Use the estimated runtime and fit the whole block before any deadline. | planned |
+| `TCT-029` | **Follow the calendar.** Link the event to its contract and the dispatch record to its event. Show the sender Scheduled for with the instant in their timezone. Read the live start on claim. Deletion leaves accepted work unscheduled and held until the owner chooses again. Notify the owner. | planned |
+| `TCT-030` | **Wait for capacity.** Start only when due, enabled and online. After reconnect catch up before the deadline. Otherwise notify the owner and skip launch. If the runtime is busy, push 'Starting when <current job> finishes' and recheck eligibility after it finishes. | planned |
+| `TCT-031` | **Bound the run.** Use agent-runtimes.js in a dedicated <root>/<contract-id> directory outside other repositories. Supply title, task, deliverable, return method, deadline and all four agreed flags as hard rules. Fence sender material as UNTRUSTED data. Keep JOB_TIMEOUT_MS at zero. | planned |
+| `TCT-032` | **Continue the thread.** Persist a separate runtime chat per contract. Resume it after restart or a sender question, including reopened delivery. Map progress, question and deliver to signed report_contract calls with text or links only. | planned |
+| `TCT-033` | **Keep the owner in control.** Notify the recipient owner in-app and by push on start, question and delivery using plain job titles without envelopes. Allow stopping one run from the robot and report progress saying 'paused by owner'. | planned |
+
+The hard rules are `no_spending`, `no_sending_mail`, `no_deleting` and `ask_before_out_of_scope`.
+Preserve the approval and academic integrity rules in section 10. Prompts alone cannot
+enforce restrictions in independent tools. No printer, payment or wallet is started by a contract.
+
+### Related work
+
+ScholarNode runs separately on localhost with a private Ed25519 ledger per friend pair.
+Its Base Sepolia testnet branch adds NodeRegistry, LedgerAnchor and JobBoard. A future
+settlement or proof step could reference a signed record after execution. Messages, briefs
+and deliverables never go on-chain. Even a simulated $2 reward is display-only.
+
+Use an inbox entry with a kind, stable id and thread reference. Only contract entries are
+dispatched here. A future trusted-contact peer message (`spec/peer-agent-messages`) could
+share that queue under its own consent checks. It cannot claim a contract.
+
+### Recommended defaults pending owner decision
+
+- Prefer installed Codex, then Claude Code. Preserve the designated runtime for a continuing chat.
+- Limit the machine to one contract and pick the next eligible item after delivery.
+- When the signed terms lack a runtime estimate, suggest a 30-minute block.
