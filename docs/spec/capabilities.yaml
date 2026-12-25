@@ -3133,10 +3133,12 @@ capabilities:
       Owners can request websites from connected contacts and preview or download validated deliveries.
       Contracts opens from its own web sidebar section (TCT-023).
       Owners can request 3D prints with a browser-side model check (TCT-024). No file storage or printer control.
-      Opt-in Companion pickup and calendar scheduling are planned (TCT-026 through TCT-033).
+      Opt-in Companion pickup and calendar scheduling are in source (TCT-026 through TCT-033).
+      Migration 20261225010000_contract_schedule.sql and live desktop and iPhone checks are pending.
       Printer owners can list stocked materials and send a signed quote (TCT-025). No payment is taken.
       TODO: migration 20261221215000_print_profiles.sql needs the owner's OK before it is applied to production.
     evidence:
+      - "2026-12-25 on feat/contract-dispatcher. Companion dispatch, contract routes, schedule picker, owner notices and calendar edits covered by focused Vitest checks. See ACC-TCT-026 through ACC-TCT-033."
       - "2026-12-21 on hermes/print-quotes (e1a29d1fdb2b1e2ebc8fc3859c3730756f8a91b9): lib/contracts/quote.test.tsx (TCT-025) passed. supabase/tests/print_profiles.sql passed on a disposable Postgres 17 with the repository migrations. Local Chrome with fake contacts covered materials, request, quote and acceptance. See docs/spec/evidence/print-quotes/."
       - "2026-12-21 on hermes/print-contracts (badedec9ab02f14807fec1d67d538e76cd77d7c8): lib/contracts/print.test.tsx (TCT-024) passed. Local Chrome with fake contacts covered request, file check and acceptance. See docs/spec/evidence/print-contracts/."
       - "2026-12-21 on hermes/contracts-sidebar (b952002698acb18ff163d8134bb04cf132a7cfc6): src/components/contracts/ContractsNav.test.tsx (TCT-023) passed. Local Chrome with fake data checked the section, both shortcuts and the closed-sidebar button. See docs/spec/evidence/contracts-sidebar/."

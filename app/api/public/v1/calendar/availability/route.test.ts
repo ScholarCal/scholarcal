@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { generateApiKey } from '@/lib/auth/apiKey'
 
 const mockMaybeSingle = vi.fn()
+const availabilityExclusion = vi.fn()
 const mockFrom = vi.fn((table: string) => {
   if (table === 'api_keys') {
     return {
@@ -15,6 +16,7 @@ const mockFrom = vi.fn((table: string) => {
     const builder: any = {
       select: vi.fn(() => builder),
       eq: vi.fn(() => builder),
+      neq: (...args: unknown[]) => { availabilityExclusion(...args); return builder },
       gte: vi.fn(() => builder),
       lte: vi.fn(() => builder),
       order: vi.fn(() => builder),
@@ -96,6 +98,7 @@ describe('GET /api/public/v1/calendar/availability auth', () => {
     const payload = await res.json()
     expect(payload.success).toBe(true)
     expect(payload.data).toHaveLength(1)
+    expect(availabilityExclusion).toHaveBeenCalledWith('status', 'agent_job')
   })
 })
 

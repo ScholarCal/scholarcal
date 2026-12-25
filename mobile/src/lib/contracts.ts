@@ -49,6 +49,9 @@ export function contractTap(action: string, data?: Record<string, unknown>): Tap
   }
 }
 export function immediateAnswer(tap: Tap, c: Detail, user: string) {
+  // Recipients still choose Start now or Schedule before the phone signs acceptance.
+  // A sender accepting a counter cannot schedule someone else's agent.
+  if (tap.decision === 'accept' && user === c.recipient_user_id) return null
   const t = c.versions[c.current_version - 1].terms
   if (
     tap.id !== c.id ||

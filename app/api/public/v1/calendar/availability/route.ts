@@ -48,6 +48,7 @@ export async function GET(request: Request) {
     .from('user_events')
     .select('id, start_time, end_time, title, status', includeConnected ? { count: 'exact' } : {})
     .eq('user_id', auth.userId)
+    .neq('status', 'agent_job')
     .gte('start_time', parsed.data.start)
     .lte('end_time', parsed.data.end)
 

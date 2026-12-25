@@ -209,13 +209,14 @@ export async function initiateMeetingNegotiation(
     const now = Date.now()
     const { start: searchStart, end, exactStart } = bookingWindow(request.preferredDates ?? [], timezone, request.exactTime, now, night)
     const searchEnd = exactStart ? new Date(Date.parse(end) + request.durationMinutes * 60000).toISOString() : end
-    const { data: events, error: busyError } = await supabase
+    const { data: rows, error: busyError } = await supabase
       .from('user_events')
-      .select('start_time, end_time')
+      .select('start_time, end_time, status')
       .eq('user_id', userId)
       .gt('end_time', searchStart)
       .lt('start_time', searchEnd)
     if (busyError) throw busyError
+    const events = (rows ?? []).filter((row: { status: string }) => row.status !== 'agent_job')
 
     const candidateSlots = exactStart
       ? exactCandidates(exactStart, timezone, request.durationMinutes, events ?? [], now, night)
@@ -619,12 +620,13 @@ async function handleProposal(
   // history on every incoming proposal — the counter-proposal search below
   // needs surrounding context, not everything the user has ever scheduled.
   const proposalWindow = boundingWindow(proposedTimes)
-  const { data: events } = await supabase
+  const { data: rows } = await supabase
     .from('user_events')
-    .select('id, title, start_time, end_time')
+    .select('id, title, start_time, end_time, status')
     .eq('user_id', userId)
     .lt('start_time', proposalWindow.end)
     .gt('end_time', proposalWindow.start)
+  const events = (rows ?? []).filter((row: { status: string }) => row.status !== 'agent_job')
 
   // Check contacts for sender relationship
   const { data: senderProfile } = await supabase
@@ -844,7 +846,7 @@ async function handleCounterProposal(
     .filter((value) => Number.isFinite(value))
   let eventsQuery = supabase
     .from('user_events')
-    .select('start_time, end_time')
+    .select('start_time, end_time, status')
     .eq('user_id', userId)
   if (slotTimes.length > 0) {
     eventsQuery = eventsQuery
@@ -852,7 +854,7 @@ async function handleCounterProposal(
       .gt('end_time', new Date(Math.min(...slotTimes)).toISOString())
   }
   const { data: events } = await eventsQuery
-  const busy = (events ?? []).map((e) => ({
+  const busy = (events ?? []).filter((row: { status: string }) => row.status !== 'agent_job').map((e) => ({
     start: new Date(e.start_time).getTime(),
     end: new Date(e.end_time).getTime(),
   }))

@@ -71,6 +71,7 @@ export async function GET(request: Request) {
     .select('start_time, end_time, all_day')
     .eq('user_id', hostUserId)
     .neq('status', 'cancelled')
+    .neq('status', 'agent_job')
     .lt('start_time', horizon.toISOString())
     .gte('end_time', now.toISOString())
 

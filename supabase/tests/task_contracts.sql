@@ -7,6 +7,7 @@ begin;
 
 \ir ../migrations/20261220151500_contract_inbox.sql
 \ir ../migrations/20261220152000_contract_claim.sql
+\ir ../migrations/20261225010000_contract_schedule.sql
 do $$
 declare
   a uuid:='11111111-1111-4111-8111-111111111111'; b uuid:='22222222-2222-4222-8222-222222222222';
@@ -74,8 +75,29 @@ begin
       'state','accepted','revision',1,'terms_hash',repeat('b',64),'proof',proof_b));
     raise exception 'different terms accepted';
   exception when raise_exception then assert sqlerrm='INVALID_TRANSITION'; end;
-  perform public.contract_write(b,jsonb_build_object('id',cid,'request_id',gen_random_uuid(),'kind','accept',
-    'state','accepted','revision',1,'terms_hash',digest,'proof',proof_b));
+  -- TCT-028. A failed calendar write must roll back acceptance and its signature.
+  assert not has_function_privilege('authenticated','public.contract_schedule(uuid,jsonb,jsonb)','execute');
+  assert not has_function_privilege('anon','public.contract_schedule_options(uuid,uuid)','execute');
+  assert not has_table_privilege('authenticated','public.task_contract_dispatch','select');
+  work:=jsonb_build_object('id',cid,'request_id',gen_random_uuid(),'kind','accept',
+    'state','accepted','revision',1,'terms_hash',digest,'proof',proof_b);
+  begin
+    perform public.contract_schedule(b,work,jsonb_build_object('calendar_id',gen_random_uuid(),'starts_at',now()+interval '1 hour'));
+    raise exception 'foreign calendar accepted';
+  exception when raise_exception then assert sqlerrm='INVALID_SCHEDULE'; end;
+  assert (select state='offered' from public.task_contracts where id=cid);
+  assert (select count(*)=1 from public.contract_signatures where contract_id=cid);
+  perform public.contract_schedule(b,work,jsonb_build_object('calendar_id','personal',
+    'starts_at',now()+interval '1 hour','duration_minutes',45));
+  assert (public.contract_schedule(b,work,jsonb_build_object('calendar_id','personal',
+    'starts_at',now()+interval '2 hours'))->>'replayed')::boolean;
+  assert (select count(*)=1 from public.user_events where contract_id=cid and status='agent_job');
+  assert (public.contract_schedule_options(b,cid)#>>'{current,duration_minutes}')::numeric=45;
+  assert (public.contract_read(a,cid)->>'scheduled_for')::timestamptz=now()+interval '1 hour';
+  begin
+    perform public.contract_schedule_options(a,cid);
+    raise exception 'sender read recipient calendar';
+  exception when raise_exception then assert sqlerrm='NOT_FOUND'; end;
   assert exists(select 1 from public.notification_queue where entity_id=cid and user_id=a
     and payload->>'event'='accept' and channel='push');
   assert not exists(select 1 from public.notification_queue where entity_id=cid and user_id=b and status='pending');
@@ -136,6 +158,29 @@ begin
     perform public.contract_write(b,work);
     raise exception 'progress without claim';
   exception when raise_exception then assert sqlerrm='INVALID_TRANSITION'; end;
+  -- TCT-029/030. Moving the event moves the gate. Deleting it holds the
+  -- accepted contract until the owner explicitly resumes or reschedules.
+  update public.user_events set start_time=now()+interval '2 hours',end_time=now()+interval '3 hours'
+    where contract_id=cid;
+  assert (public.contract_read(a,cid)->>'scheduled_for')::timestamptz=now()+interval '2 hours';
+  begin
+    perform public.contract_write(b,work||jsonb_build_object('kind','claim'));
+    raise exception 'early claim';
+  exception when raise_exception then assert sqlerrm='CONTRACT_NOT_DUE'; end;
+  update public.user_events set status='canceled' where contract_id=cid;
+  assert (select state='accepted' and dispatch_held and scheduled_for is null from public.task_contracts where id=cid);
+  assert exists(select 1 from public.notification_queue where user_id=b and entity_id=cid
+    and channel='in_app' and payload->>'event'='unscheduled');
+  begin
+    perform public.contract_write(b,work||jsonb_build_object('kind','claim'));
+    raise exception 'held claim';
+  exception when raise_exception then assert sqlerrm='CONTRACT_NOT_DUE'; end;
+  perform public.contract_schedule(b,jsonb_build_object('kind','schedule','revision',4,'id',cid),
+    jsonb_build_object('calendar_id','personal','starts_at',now()+interval '2 hours'));
+  delete from public.user_events where contract_id=cid and status='agent_job';
+  assert (select dispatch_held from public.task_contracts where id=cid);
+  perform public.contract_schedule(b,jsonb_build_object('kind','schedule','revision',4,'id',cid),null);
+  assert (select not dispatch_held and scheduled_for is null from public.task_contracts where id=cid);
   perform public.contract_write(b,work||jsonb_build_object('kind','claim'));
   -- Claim is silent and must leave the sender's acceptance push pending.
   assert exists(select 1 from public.notification_queue where entity_id=cid and user_id=a

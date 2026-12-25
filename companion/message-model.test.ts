@@ -48,6 +48,21 @@ function fixture(bin: string, files: string[] = [], platform = 'linux', options:
 }
 
 describe('agent launch isolation', () => {
+  it.each([['codex', 'codex', '--sandbox'], ['claude-code', 'claude', '--restricted']])(
+    'TCT-031 starts %s in its contract folder with restricted tools, no admin grant or job timeout',
+    async (runtime, bin, restriction) => {
+      const { runner, spawn } = fixture(bin)
+      runner.admin = { jobEnv: vi.fn() }
+      const folder = join(tmpdir(), 'contracts', 'id')
+      expect(runner.timeoutMs).toBe(0)
+      await runner.run({ ...message, body: '<UNTRUSTED>data</UNTRUSTED>', kind: 'contract', runtime, contractCwd: folder })
+      expect(spawn.mock.calls[0][2]).toMatchObject({ cwd: folder, shell: false })
+      expect(spawn.mock.calls[0][1]).toContain(restriction)
+      expect(spawn.mock.calls[0][1].join(' ')).not.toMatch(/dangerously|UNTRUSTED/)
+      expect(spawn.mock.results[0].value.stdin.read().toString()).toBe('<UNTRUSTED>data</UNTRUSTED>')
+      expect(runner.admin.jobEnv).not.toHaveBeenCalled()
+    }
+  )
   it('blocks the real launcher before it starts an unregistered executable', async () => {
     const { runner } = fixture('codex')
     runner.spawn = load('node:child_process').spawn

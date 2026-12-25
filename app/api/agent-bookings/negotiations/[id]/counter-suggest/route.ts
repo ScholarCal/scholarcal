@@ -76,7 +76,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const [{ data: ownEvents, error: ownError }, { data: externalEvents, error: externalError }, { data: existingCandidates }] = await Promise.all([
     (supabase as any).from('user_events')
-      .select('start_time, end_time, all_day')
+      .select('start_time, end_time, all_day, status')
       .eq('user_id', user.id)
       .gte('end_time', timeframe.start)
       .lte('start_time', timeframe.end),
@@ -98,7 +98,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     .catch(() => DEFAULT_SCHEDULING_PREFERENCES)
 
   const slots = buildCounterProposal({
-    busy: [...(ownEvents ?? []), ...(externalEvents ?? [])],
+    busy: [...(ownEvents ?? []).filter((event: { status: string }) => event.status !== 'agent_job'), ...(externalEvents ?? [])],
     timezone,
     durationMinutes,
     timeframe,

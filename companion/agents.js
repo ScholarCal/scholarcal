@@ -3,6 +3,7 @@ const { pathToFileURL } = require('node:url')
 const { DeviceMembership, DeviceVault, defaultDeviceName, detectModelPresence } = require('./device')
 const { McpBridge } = require('./mcp-bridge')
 const { AgentConnector, describeResults } = require('./agent-connect')
+const { ContractPickup } = require('./contract-pickup')
 const { AgentRunner } = require('./agent-runtimes')
 const { ChatRuntimes } = require('./chat-runtimes')
 const { ChatModelSettings } = require('./local-models')
@@ -65,6 +66,7 @@ class AgentMachine {
       confirm: message => this.confirmJob(message),
       onChange: () => this.pushState(),
     })
+    this.pickup = new ContractPickup(this)
     this.window = null
     this.registerIpc()
   }
@@ -139,6 +141,14 @@ class AgentMachine {
     catch { return { ok: false, error: `Could not open ${chat.app}. Check the ${chat.app} app is installed on this computer.` } }
   }
 
+  stopJobs() {
+    const dispatcher = this.pickup.dispatcher
+    for (const { id } of dispatcher.active()) dispatcher.pause(id)
+    for (const [id, child] of this.runner.running) {
+      if (!dispatcher.running.has(id)) this.runner.terminate(child)
+    }
+  }
+
   pushState() {
     if (this.window && !this.window.isDestroyed()) this.window.webContents.send('agent-messages:state', this.messageState())
   }
@@ -170,7 +180,7 @@ class AgentMachine {
       return result
     })
     ipcMain.handle('admin-steps:close', event => { if (fromAdmin(event)) this.adminWindow.close() })
-    ipcMain.handle('agent-messages:stop', event => { if (fromWindow(event)) this.runner.stopAll() })
+    ipcMain.handle('agent-messages:stop', event => { if (fromWindow(event)) this.stopJobs() })
     // Only the packaged Models page receives the credential IPC methods.
     const fromModels = event => Boolean(this.modelsWindow) && !this.modelsWindow.isDestroyed() &&
       event.sender === this.modelsWindow.webContents && event.senderFrame === this.modelsWindow.webContents.mainFrame &&
@@ -278,6 +288,7 @@ class AgentMachine {
     if (!this.membership.enrolled) return
     this.membership.start()
     this.messages.start()
+    this.pickup.start()
     this.admin.start()
     if (this.prefs.connection) await this.serveAgents({ quiet: true })
   }
@@ -333,6 +344,7 @@ class AgentMachine {
         return this.say('This computer was not added', detail)
       }
       this.messages.start()
+      this.pickup.start()
       if (this.prefs.connection) await this.serveAgents({ quiet: true })
     } finally { this.asking = false }
   }
@@ -352,7 +364,8 @@ class AgentMachine {
     return [
       { label: 'Message an agent…', click: () => this.openMessages() },
       models,
-      ...(this.runner.busy ? [{ label: 'Stop agent jobs on this computer', click: () => this.runner.stopAll() }] : []),
+      ...this.pickup.menuItems(),
+      ...(this.runner.busy ? [{ label: 'Stop agent jobs on this computer', click: () => this.stopJobs() }] : []),
       { label: `This computer: ${m.name || 'added'}`, enabled: false },
       { label: 'Ask me before a job starts here', type: 'checkbox', checked: Boolean(this.prefs.askFirst),
         click: item => { this.prefs.askFirst = item.checked; this.savePrefs() } },

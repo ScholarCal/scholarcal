@@ -3,7 +3,8 @@
 const { signRequest } = require('./device')
 const { canonical } = require('./contract-terms')
 
-function signWorker(name, args, state) {
+function workerRequest(name, args, state) {
+  if (!['list_contracts', 'get_contract', 'report_contract'].includes(name)) throw new Error('Invalid worker call')
   const { device_proof: ignored, id, ...input } = args
   let path = '/api/public/v1/contracts'
   let method = 'GET'
@@ -38,6 +39,25 @@ function signWorker(name, args, state) {
     body,
   })
   delete headers.Authorization
-  return { ...args, device_proof: headers }
+  return { method, path, body, headers }
 }
-module.exports = { signWorker }
+
+function signWorker(name, args, state) {
+  return { ...args, device_proof: workerRequest(name, args, state).headers }
+}
+
+// Same signed bytes and bearer credentials as the MCP bridge. No local listener needed.
+async function requestContract(membership, name, args, deviceId) {
+  const state = membership.state
+  if (!state.mcpKey || !deviceId || state.deviceId !== deviceId) throw Error('Device unavailable')
+  const { method, path, body, headers } = workerRequest(name, args, state)
+  const response = await membership.fetch(membership.origin + path, {
+    method, headers: { ...headers, Authorization: 'Bearer ' + state.mcpKey, 'Content-Type': 'application/json' },
+    body: body || undefined, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20_000),
+  })
+  if (membership.state.deviceId !== deviceId) throw Error('Device changed')
+  if (response.status === 401) await membership.refreshMcpKey()
+  if (!response.ok) throw Object.assign(Error('Contract request refused'), { status: response.status })
+  return response.json()
+}
+module.exports = { signWorker, requestContract }
