@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { schedule } from './schedule'
 import { ContractError, normalize, termsHash, termsInput, text, type Terms } from './terms'
 
 export const uuid = z.string().uuid()
@@ -19,6 +20,9 @@ export type Snapshot = {
   sender_user_id: string
   recipient_user_id: string
   contract_request_id: string
+  scheduled_for?: string | null
+  dispatch_held?: boolean
+  deadline_at?: string | null
   claimed_by_device_id?: string | null
   current_version: number
   revision: number
@@ -43,7 +47,7 @@ export const draft = z.object({ ...offer, device_signature: text(86) }).strict()
 export const publish = z.object({ ...expected, draft_id: uuid, ...proof }).strict()
 export const scope = z.object({ ...request, pair_id: uuid, granted: z.boolean() }).strict()
 export const answer = z.discriminatedUnion('action', [
-  z.object({ ...expected, action: z.literal('accept'), ...proof, reply: text(1000).optional() }).strict(),
+  z.object({ ...expected, action: z.literal('accept'), schedule: schedule.optional(), ...proof, reply: text(1000).optional() }).strict(),
   z.object({ ...expected, action: z.literal('counter'), ...proof, terms: termsInput }).strict(),
   z.object({ ...expected, action: z.literal('decline'), reply: text(1000).optional() }).strict(),
 ])

@@ -12,7 +12,8 @@ const { modelRefusal } = require('./model-refusal')
  * Decided by the owner (2026-11-21): a message from one of their own verified
  * machines starts at once, with no confirmation and with internet access. So
  * both agents run in their no-prompt modes. The message text travels on
- * stdin, never on the command line.
+ * stdin, never on the command line. A contact's contract gets the restricted
+ * launch path even after acceptance, with no admin grant or tool bypass.
  */
 
 // No time limit by default: a job runs until it finishes or is stopped (Ethan, Dec 20).
@@ -33,11 +34,13 @@ const claudeCode = {
   bin: 'claude',
   npmPackage: '@anthropic-ai/claude-code',
   npmEntries: ['cli-wrapper.cjs', 'cli.js'],
-  command({ session, newSession, model }) {
+  command({ session, newSession, model, contract }) {
     const known = session && SESSION.test(session)
     // A new chat gets its id up front, so it can be opened while the job is still running.
     return {
-      args: ['-p', '--output-format', 'json', '--dangerously-skip-permissions', ...(model ? ['--model', model] : []), ...(known ? ['--resume', session] : ['--session-id', newSession])],
+      args: ['-p', '--output-format', 'json', ...(contract
+        ? ['--restricted', '--strict-mcp-config', '--permission-mode', 'dontAsk']
+        : ['--dangerously-skip-permissions']), ...(model ? ['--model', model] : []), ...(known ? ['--resume', session] : ['--session-id', newSession])],
       session: known ? session : newSession,
     }
   },
@@ -83,10 +86,12 @@ const codex = {
   bin: 'codex',
   npmPackage: '@openai/codex',
   npmEntries: ['bin/codex.js'],
-  command({ session, tmpFile, model }) {
+  command({ session, tmpFile, model, contract }) {
     const known = session && SESSION.test(session)
     return {
-      args: ['exec', '--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', '--output-last-message', tmpFile, ...(model ? ['-m', model] : []), ...(known ? ['resume', session] : []), '-'],
+      args: ['exec', '--json', '--skip-git-repo-check', ...(contract
+        ? ['--ignore-user-config', '--sandbox', 'read-only', '--disable', 'shell_tool']
+        : ['--dangerously-bypass-approvals-and-sandbox']), '--output-last-message', tmpFile, ...(model ? ['-m', model] : []), ...(known ? ['resume', session] : []), '-'],
       outFile: tmpFile,
     }
   },
@@ -141,8 +146,12 @@ class AgentRunner {
   remember(threadId, runtime, session) {
     const all = this.sessions()
     all[threadId] = { runtime, session, at: this.now() }
-    // Keep the 200 most recent conversations.
-    const kept = Object.fromEntries(Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 200))
+    // A contract can reopen long after other chats have displaced it.
+    const entries = Object.entries(all)
+    const kept = Object.fromEntries([
+      ...entries.filter(([id]) => id.startsWith('contract-')),
+      ...entries.filter(([id]) => !id.startsWith('contract-')).sort((a, b) => b[1].at - a[1].at).slice(0, 200),
+    ])
     try { this.fs.writeFileSync(this.sessionsFile, JSON.stringify(kept)) } catch {}
   }
   chats() { try { return JSON.parse(this.fs.readFileSync(this.chatsFile, 'utf8')) } catch { return {} } }
@@ -263,6 +272,7 @@ class AgentRunner {
     }
 
     const retry = await this.runCliAttempt(message, runtime, previous, replacement, deadline)
+    if (message.kind === 'contract') return { ok: retry.ok, runtime: runtime.id, text: retry.text }
     const outcome = retry.ok ? `Answered by ${retry.answeredBy ?? replacement}.` : `The retry with ${replacement} failed.`
     const available = retry.refusal ? ' ' + listAvailable(alternatives.slice(1)) : ''
     return { ok: retry.ok, runtime: runtime.id, text: truncate(`${reason} ${outcome}${available}\n\n${refusal.text}\n\n${retry.text}`) }
@@ -279,12 +289,17 @@ class AgentRunner {
     if (deadline <= this.now()) return { ok: false, text: timeoutText, runtime: runtime.id }
     const { bin, prefix, shell } = launch
     const tmpFile = path.join(this.profile, `agent-reply-${message.id}.txt`)
-    const { args, outFile, session } = runtime.command({ session: previous?.runtime === runtime.id ? previous.session : null, newSession: this.newId(), tmpFile, model })
-    const prompt = jobPrompt(message)
+    const contract = message.kind === 'contract'
+    if (contract && (!path.isAbsolute(message.contractCwd || '') || shell)) {
+      return { ok: false, text: 'Contract requires an isolated folder and a direct CLI launcher.' }
+    }
+    const { args, outFile, session } = runtime.command({ contract, session: previous?.runtime === runtime.id ? previous.session : null, newSession: this.newId(), tmpFile, model })
+    // A contact's brief must never be attributed to a trusted owner device.
+    const prompt = contract ? message.body : jobPrompt(message)
     if (session) this.recordChat(message, runtime.id, session)
     let noted = Boolean(session)
     // DEV-040: while admin steps are allowed here, the job's `sudo` goes to the companion.
-    const grant = this.admin?.jobEnv(message.id) || null
+    const grant = contract ? null : this.admin?.jobEnv(message.id) || null
     this.log({ event: 'start', id: message.id, runtime: runtime.id, from: message.from?.name })
     return new Promise(resolve => {
       let stdout = '', stderr = '', done = false
@@ -297,7 +312,7 @@ class AgentRunner {
         if (grant) this.admin.endJob(grant.token)
         try { if (outFile) this.fs.rmSync(outFile, { force: true }) } catch {}
         this.log({ event: 'end', id: message.id, ok: result.ok })
-        resolve({ ok: result.ok, text: truncate(result.text) || (result.ok ? 'Done.' : 'The agent stopped without an answer.'),
+        resolve({ ok: result.ok, text: contract ? String(result.text || '').slice(0, 32_000) : truncate(result.text) || (result.ok ? 'Done.' : 'The agent stopped without an answer.'),
           runtime: runtime.id, refusal: result.refusal, attemptedWork: result.attemptedWork, answeredBy: result.answeredBy })
       }
       const timer = this.timeoutMs > 0 ? setTimeout(() => {
@@ -306,7 +321,7 @@ class AgentRunner {
       }, Math.max(0, deadline - this.now())) : undefined
       try {
         child = this.spawn(shell ? `"${bin}"` : bin, shell ? args.map(a => (/\s/.test(a) ? `"${a}"` : a)) : [...prefix, ...args], {
-          cwd: this.home, shell, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+          cwd: contract ? message.contractCwd : this.home, shell, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
           // Its own process group, so Stop and the time limit reach what the agent started.
           detached: this.platform !== 'win32',
           env: withSearchPath({ ...this.env, ...(grant?.env || {}) }, this.platform,

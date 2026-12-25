@@ -26,6 +26,7 @@ type AccessibleEventRow = {
   user_id: string
   shared_calendar_id: string | null
   status?: string | null
+  contract_id?: string | null
   start_time?: string
   end_time?: string
   all_day?: boolean
@@ -143,6 +144,7 @@ export async function getAccessibleEventForUser(db: any, userId: string, eventId
     event: typedEvent,
     role: access.role,
     canRead: true,
-    canWrite: access.role === 'owner' || access.role === 'editor',
+    // Editing another owner's shared events cannot change when their agent runs.
+    canWrite: (access.role === 'owner' || access.role === 'editor') && (!typedEvent.contract_id || typedEvent.user_id === userId),
   }
 }

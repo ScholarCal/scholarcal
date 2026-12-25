@@ -97,6 +97,7 @@ export function ContractPrompt({ user }: { user: string }) {
             c={contract}
             key={contract.id + contract.revision}
             user={user}
+            loadSchedule={apiJson}
             busy={busy}
             write={async (path, body) => {
               setBusy(true)

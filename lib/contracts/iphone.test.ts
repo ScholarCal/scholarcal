@@ -31,8 +31,15 @@ it('TCT-005/013 iPhone signs the exact published terms, acceptance and next coun
     registration: 'registration',
   }))
   const counter = { ...terms, task: 'Review code', reward_credits: 15 }
-  for (const body of [{ draft_id: a }, { action: 'accept' }, { action: 'counter', terms: counter }]) {
+  const schedule = { calendar_id: b, starts_at: '2099-01-01T00:00:00.000Z', duration_minutes: 30 }
+  for (const body of [
+    { draft_id: a },
+    { action: 'accept' },
+    { action: 'accept', schedule },
+    { action: 'counter', terms: counter },
+  ]) {
     const result = await signedAction(c, body.draft_id ? a : b, body, sign, register)
+    expect(result).toMatchObject(body)
     const bytes = signingBytes(b, a, b, body.terms ? 2 : 1, termsHash(body.terms || terms))
     expect(
       ownerSignature(

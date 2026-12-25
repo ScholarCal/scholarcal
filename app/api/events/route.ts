@@ -742,7 +742,10 @@ export async function PATCH(request: Request) {
     // All-day / multi-day events occupy no clock time — do not conflict-check them.
     const isAllDayUpdate = rest.all_day ?? existing.all_day ?? false
     let availabilityVerification: 'not_required' | 'verified' | 'overridden' = 'not_required'
-    if (scheduleChanged && !isAllDayUpdate) {
+    // Agent work occupies the destination calendar only. Its database trigger
+    // checks that calendar, the recipient and the signed deadline on drag.
+    const agentBlock = Boolean(existing.contract_id && existing.status === 'agent_job')
+    if (scheduleChanged && !isAllDayUpdate && !agentBlock) {
       const availability = await checkLiveAvailability(supabase, user.id, {
         start: new Date(proposedStart), end: new Date(proposedEnd),
       })
@@ -828,6 +831,12 @@ export async function PATCH(request: Request) {
       })
       const notFound = updateError.code === 'PGRST116'
       if (claimedCommand) await failEventCommand(supabase, { userId: user.id, idempotencyKey: commandId, error: updateError.message ?? 'Update failed' })
+      if (agentBlock && ['INVALID_SCHEDULE', 'SCHEDULE_CONFLICT'].includes(updateError.message)) {
+        return NextResponse.json({
+          code: updateError.message,
+          error: updateError.message === 'SCHEDULE_CONFLICT' ? 'That calendar is busy.' : 'Choose a valid block before the contract deadline.',
+        }, { status: 409 })
+      }
       return NextResponse.json(
         { error: notFound ? 'Event not found' : (updateError.message ?? 'Update failed') },
         { status: notFound ? 404 : 500 }

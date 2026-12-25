@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createDeviceRegistry } from '@/lib/devices/supabaseDeviceStores'
 import { cleanConversationLabel } from '@/lib/devices/presence'
 import { verifyBytes } from '@/lib/claw/keys'
+import { duration, scheduleRequest, suggestSchedule, type ScheduleOptions } from './schedule'
 import { requestStep } from './steps'
 import { createApprovalDesk } from '@/lib/approvals/supabaseApprovalStores'
 import { ContractError, canonical, machineView, normalize, signingBytes, termsHash } from './terms'
@@ -25,7 +26,7 @@ import {
   type Snapshot,
 } from './state'
 
-type Route = 'list' | 'get' | 'record' | 'send' | 'scope' | 'answer' | 'cancel' | 'confirm' | 'report'
+type Route = 'scheduleOptions' | 'schedule' | 'list' | 'get' | 'record' | 'send' | 'scope' | 'answer' | 'cancel' | 'confirm' | 'report'
 type Context = { params: Promise<{ id?: string }> }
 type Rpc = (
   name: string,
@@ -36,6 +37,10 @@ const errors: Record<string, number> = {
   INVALID_TRANSITION: 409,
   STALE_CONTRACT: 409,
   RATE_LIMIT: 429,
+  INVALID_SCHEDULE: 400,
+  SCHEDULE_CONFLICT: 409,
+  RECIPIENT_ONLY: 403,
+  CONTRACT_NOT_DUE: 409,
   INVALID_SIGNATURE: 403,
   DEVICE_REQUIRED: 403,
   CONSENT_REQUIRED: 403,
@@ -95,6 +100,18 @@ export function route(action: Route, api = false) {
       const id = ['list', 'send', 'scope'].includes(action)
         ? undefined
         : uuid.parse((await context?.params)?.id)
+      if (action === 'scheduleOptions') {
+        const minutes = params.has('duration_minutes') ? duration.parse(Number(params.get('duration_minutes'))) : undefined
+        const options = await rpc<ScheduleOptions>('contract_schedule_options', { p_id: id })
+        return result(suggestSchedule(options, minutes))
+      }
+      if (action === 'schedule') {
+        const input = scheduleRequest.parse(await request.json().catch(() => null))
+        return result(await rpc('contract_schedule', {
+          p_cmd: { id, revision: input.revision, request_id: input.contract_request_id, kind: 'schedule' },
+          p_schedule: input.schedule,
+        }))
+      }
       if (read) {
         if (action === 'list')
           return result(
@@ -188,6 +205,10 @@ export function route(action: Route, api = false) {
         if (c.recipient_user_id !== user) throw new ContractError('RECIPIENT_ONLY', 403)
         if (c.revision !== raw.revision || !['accepted', 'in_progress'].includes(c.state))
           throw new ContractError('STALE_CONTRACT', 409)
+        // Quick feedback only. The database rechecks against the locked live event.
+        if (c.state === 'accepted' && (c.dispatch_held || (c.scheduled_for && Date.parse(c.scheduled_for) > Date.now())
+          || (c.deadline_at && Date.parse(c.deadline_at) <= Date.now())))
+          throw new ContractError('CONTRACT_NOT_DUE', 409)
         return await write({
           kind: 'claim',
           id,
@@ -253,7 +274,15 @@ export function route(action: Route, api = false) {
             'owner_proof' in cmd ? cmd.owner_proof : undefined
           )
         : undefined
-      return await write({ ...change, id: contract.id, revision: cmd.revision, proof })
+      const command = { ...change, id: contract.id, revision: cmd.revision, proof }
+      if ('schedule' in cmd && cmd.schedule) {
+        if (contract.recipient_user_id !== user) throw new ContractError('RECIPIENT_ONLY', 403)
+        return result(await rpc('contract_schedule', {
+          p_cmd: { ...command, request_id: requestId },
+          p_schedule: cmd.schedule,
+        }))
+      }
+      return await write(command)
     } catch (e) {
       if (e instanceof z.ZodError) return json({ code: 'INVALID_REQUEST' }, 400)
       if (e instanceof ContractError) return json({ code: e.code, error: e.code }, e.status)

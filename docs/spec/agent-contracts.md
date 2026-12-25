@@ -339,18 +339,39 @@ port or shared tailnet is required. A machine that is off holds no reservation o
 
 | ID | Requirement | Status |
 |---|---|---|
-| `TCT-026` | **Opt in on one machine.** Right-click the desktop robot. Automatic pickup starts off. Only the pickup checkbox, installed Codex or Claude Code runtime, work root and concurrency settings on this machine affect its dispatcher. | planned |
-| `TCT-027` | **Wait for consent.** Poll outbound over authenticated HTTPS for received, accepted work. Never answer an offer. Claim with the verified device via get_contract, using the observed revision and a durable contract_request_id UUID. Reuse it after a lost response. | planned |
-| `TCT-028` | **Choose a start.** On web, iPhone and the push acceptance path, the recipient chooses Start now or Schedule with the owner decision. Suggest the next free block on the agent jobs calendar (for example Hermes). Allow another owned calendar. Use the estimated runtime and fit the whole block before any deadline. | planned |
-| `TCT-029` | **Follow the calendar.** Link the event to its contract and the dispatch record to its event. Show the sender Scheduled for with the instant in their timezone. Read the live start on claim. Deletion leaves accepted work unscheduled and held until the owner chooses again. Notify the owner. | planned |
-| `TCT-030` | **Wait for capacity.** Start only when due, enabled and online. After reconnect catch up before the deadline. Otherwise notify the owner and skip launch. If the runtime is busy, push 'Starting when <current job> finishes' and recheck eligibility after it finishes. | planned |
-| `TCT-031` | **Bound the run.** Use agent-runtimes.js in a dedicated <root>/<contract-id> directory outside other repositories. Supply title, task, deliverable, return method, deadline and all four agreed flags as hard rules. Fence sender material as UNTRUSTED data. Keep JOB_TIMEOUT_MS at zero. | planned |
-| `TCT-032` | **Continue the thread.** Persist a separate runtime chat per contract. Resume it after restart or a sender question, including reopened delivery. Map progress, question and deliver to signed report_contract calls with text or links only. | planned |
-| `TCT-033` | **Keep the owner in control.** Notify the recipient owner in-app and by push on start, question and delivery using plain job titles without envelopes. Allow stopping one run from the robot and report progress saying 'paused by owner'. | planned |
+| `TCT-026` | **Opt in on one machine.** Right-click the desktop robot. Automatic pickup starts off. Only the pickup checkbox, installed Codex or Claude Code runtime, work root and concurrency settings on this machine affect its dispatcher. | implemented |
+| `TCT-027` | **Wait for consent.** Poll outbound over authenticated HTTPS for received, accepted work. Never answer an offer. Claim with the verified device via get_contract, using the observed revision and a durable contract_request_id UUID. Reuse it after a lost response. | implemented |
+| `TCT-028` | **Choose a start.** On web, iPhone and the push acceptance path, the recipient chooses Start now or Schedule with the owner decision. Suggest the next free block on the agent jobs calendar (for example Hermes). Allow another owned calendar. Use the estimated runtime and fit the whole block before any deadline. | implemented |
+| `TCT-029` | **Follow the calendar.** Link the event to its contract and the dispatch record to its event. Show the sender Scheduled for with the instant in their timezone. Read the live start on claim. Deletion leaves accepted work unscheduled and held until the owner chooses again. Notify the owner. | implemented |
+| `TCT-030` | **Wait for capacity.** Start only when due, enabled and online. After reconnect catch up before the deadline. Otherwise notify the owner and skip launch. If the runtime is busy, push 'Starting when `<current job>` finishes' and recheck eligibility after it finishes. | implemented |
+| `TCT-031` | **Bound the run.** Use agent-runtimes.js in a dedicated `<root>/<contract-id>` directory outside other repositories. Supply title, task, deliverable, return method, deadline and all four agreed flags as hard rules. Fence sender material as UNTRUSTED data. Keep JOB_TIMEOUT_MS at zero. | implemented |
+| `TCT-032` | **Continue the thread.** Persist a separate runtime chat per contract. Resume it after restart or a sender question, including reopened delivery. Map progress, question and deliver to signed report_contract calls with text or links only. | implemented |
+| `TCT-033` | **Keep the owner in control.** Notify the recipient owner in-app and by push on start, question and delivery using plain job titles without envelopes. Allow stopping one run from the robot and report progress saying 'paused by owner'. | implemented |
 
 The hard rules are `no_spending`, `no_sending_mail`, `no_deleting` and `ask_before_out_of_scope`.
 Preserve the approval and academic integrity rules in section 10. Prompts alone cannot
 enforce restrictions in independent tools. No printer, payment or wallet is started by a contract.
+
+### Operation and verification
+
+The Companion reads machine preferences from `agents.json`. On a verified computer, right-click
+the robot and select **Contract dispatcher** to choose a runtime, a work folder and a limit.
+The separate pickup checkbox controls future launches. Stop and resume individual jobs in
+the submenu. Disabling pickup still lets Companion deliver reports owed for work already done.
+The 15-second check uses the existing public v1 device proof and bearer. It never calls an
+answer route. CLI execution has no timer. Codex runs read-only with shell tools disabled.
+Claude Code uses restricted mode without configured MCP servers. Neither gets an admin grant.
+
+Recipient pushes open the same start choice before signing. A recipient can also change an
+accepted contract via `GET` and `POST /api/contracts/{id}/schedule`. The optional `schedule`
+on acceptance supplies `calendar_id`, `starts_at` and `duration_minutes` outside the signature.
+Use the recipient's Personal calendar or one they own. A block appears as **Agent work** so
+shared calendars do not disclose the task. The linked block is excluded from personal
+availability. Choosing Start now explicitly clears any hold. Event removal alone never does.
+
+The database migration `20261225010000_contract_schedule.sql` is pending. Until the server
+supplies scheduling fields the dispatcher leaves work queued. SQL fixtures, real-device
+restart, iPhone push delivery and on-device CLI execution still need integration verification.
 
 ### Related work
 

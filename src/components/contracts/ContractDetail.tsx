@@ -3,6 +3,7 @@ import { siteDocument } from '../../../lib/contracts/site'
 import { decodeOrder } from '../../../lib/contracts/quote'
 import { PrintDetails } from './PrintDetails'
 import { QuoteDetails, QuoteForm } from './PrintQuote'
+import { ContractSchedule, local, type ScheduleOptions } from './ContractSchedule'
 
 export function ReportBody({ kind, body }: { kind: string; body: string }) {
   const html = kind === 'deliver' ? siteDocument(body) : null
@@ -50,6 +51,8 @@ export type Detail = {
   sender_user_id: string
   recipient_user_id: string
   recipient_has_machine?: boolean
+  scheduled_for?: string | null
+  dispatch_held?: boolean
   versions: Array<{ author_user_id: string; terms: Terms; terms_hash: string; conversation_label?: string }>
   events: Array<{ revision: number; kind: string; body?: string; actor_user_id?: string; created_at: string }>
 }
@@ -62,11 +65,6 @@ const names = {
 }
 const keys = Object.keys(names) as Array<keyof typeof names>
 const format = (value: string | null) => (value ? new Date(value).toLocaleString() : 'None')
-function local(value: string | null) {
-  if (!value) return ''
-  const date = new Date(value)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-}
 export function turn(c: Detail, user: string) {
   if (c.state === 'draft' && c.sender_user_id === user) return 'publish'
   if (c.state === 'delivered' && c.sender_user_id === user) return 'confirm'
@@ -84,21 +82,24 @@ export function ContractDetail({
   user,
   write,
   busy,
+  loadSchedule,
 }: {
   c: Detail
   user: string
   write: Write
   busy: boolean
+  loadSchedule?: (path: string) => Promise<ScheduleOptions>
 }) {
   const current = c.versions[c.current_version - 1],
     t = current.terms,
     previous = c.versions[c.current_version - 2]?.terms
   const [edit, setEdit] = useState<Terms | null>(null)
-  const [mode, setMode] = useState<'cancel' | 'question' | 'quote' | null>(null)
+  const [mode, setMode] = useState<'cancel' | 'question' | 'quote' | 'schedule' | null>(null)
   const [note, setNote] = useState('')
   const action = turn(c, user)
+  const recipient = user === c.recipient_user_id
   const print = decodeOrder(t.deliverable)
-  const quotable = !!print && action === 'answer' && user === c.recipient_user_id
+  const quotable = !!print && action === 'answer' && recipient
   const post = (path: string, fields: Record<string, unknown>) =>
     void write('/api/contracts' + (path ? '/' + c.id + '/' + path : ''), {
       contract_request_id: crypto.randomUUID(),
@@ -132,6 +133,14 @@ export function ContractDetail({
       <p>
         Due {format(t.deadline)} · Offer expires {format(t.expiry)}
       </p>
+      {c.state === 'accepted' && c.scheduled_for && (
+        <p role="status">
+          Scheduled for <time dateTime={c.scheduled_for}>{format(c.scheduled_for)}</time>
+        </p>
+      )}
+      {c.state === 'accepted' && c.dispatch_held && (
+        <p role="status">Accepted, not scheduled. {recipient && 'Choose a start to resume pickup.'}</p>
+      )}
       <p>Reward credits · {t.reward_credits ?? 'None'} (display only)</p>
       <p>
         {keys.map((key) => (
@@ -263,6 +272,18 @@ export function ContractDetail({
           </button>
           <button className="primary">Send counter</button>
         </form>
+      ) : mode === 'schedule' ? (
+        <ContractSchedule
+          id={c.id}
+          deadline={t.deadline}
+          accepting={action === 'answer'}
+          load={loadSchedule}
+          back={() => setMode(null)}
+          save={(schedule) => {
+            if (action === 'answer') post('answer', { action: 'accept', schedule })
+            else post('schedule', { schedule })
+          }}
+        />
       ) : mode === 'quote' && print ? (
         <QuoteForm
           order={print}
@@ -313,12 +334,16 @@ export function ContractDetail({
           )}
           {action === 'answer' && (
             <>
+              {recipient && (
+                <p>Choose when to queue work for a computer with automatic pickup turned on.</p>
+              )}
               <button
                 className={quotable && !print?.quote ? undefined : 'primary'}
                 onClick={() => post('answer', { action: 'accept' })}
               >
-                Accept
+                {recipient ? 'Accept · Start now' : 'Accept'}
               </button>
+              {recipient && <button onClick={() => setMode('schedule')}>Schedule</button>}
               <button onClick={() => post('answer', { action: 'decline' })}>Decline</button>
               <button
                 onClick={() =>
@@ -332,6 +357,14 @@ export function ContractDetail({
               >
                 Modify
               </button>
+            </>
+          )}
+          {recipient && c.state === 'accepted' && (
+            <>
+              {(c.dispatch_held || c.scheduled_for) && (
+                <button onClick={() => post('schedule', { schedule: null })}>Start now</button>
+              )}
+              <button onClick={() => setMode('schedule')}>{c.scheduled_for ? 'Reschedule' : 'Schedule'}</button>
             </>
           )}
           {action === 'publish' && (

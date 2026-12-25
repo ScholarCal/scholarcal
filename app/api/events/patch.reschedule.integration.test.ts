@@ -65,6 +65,16 @@ beforeEach(() => {
 })
 
 describe('event rescheduling with actual access lookup', () => {
+  it('TCT-029 moves linked agent work independently of the recipient personal availability', async () => {
+    event.contract_id = 'linked-contract'
+    event.status = 'agent_job'
+    localConflicts = [{ id: 'personal' }]
+    const times = { start_time: '2026-09-19T16:00:00.000Z', end_time: '2026-09-19T16:30:00.000Z' }
+    expect((await PATCH(request(times))).status).toBe(200)
+    expect(event).toMatchObject({ ...times, contract_id: 'linked-contract', status: 'agent_job' })
+    expect(checkLiveAvailability).not.toHaveBeenCalled()
+  })
+
   it('saves the AM-to-PM edit and a second edit using the latest version', async () => {
     const first = await PATCH(request({ start_time: '2026-09-19T20:00:00.000Z', end_time: '2026-09-19T21:30:00.000Z' }))
     expect(first.status).toBe(200)

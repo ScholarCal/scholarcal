@@ -56,7 +56,7 @@ export async function computeOfferedSlots(db: any, link: PublicBookingLink): Pro
   const nowIso = new Date().toISOString()
   const [{ data: settings }, { data: events }, { data: reservations }] = await Promise.all([
     db.from('user_settings').select('timezone').eq('user_id', link.owner_user_id).maybeSingle(),
-    db.from('user_events').select('start_time,end_time,all_day').eq('user_id', link.owner_user_id).neq('status', 'canceled').gte('end_time', nowIso),
+    db.from('user_events').select('start_time,end_time,all_day').eq('user_id', link.owner_user_id).neq('status', 'canceled').neq('status', 'agent_job').gte('end_time', nowIso),
     db.from('booking_link_reservations')
       .select('booking_link_id,slot_start,slot_end,status,event_id,event_linked_at,booking_links!inner(owner_user_id)')
       .eq('booking_links.owner_user_id', link.owner_user_id)

@@ -26,9 +26,18 @@ const c: Detail = {
   events: [],
 }
 const data = { contract_id: a, kind: 'task_contract', revision: '3', whole_text: '1' }
-it('TCT-008/009 only acts on a full current push, never a link, partial offer or counter for someone else', () => {
+it('TCT-028 opens the start choice on push acceptance and preserves direct decline and sender decisions', () => {
   const tap = contractTap('CONTRACT_ACCEPT', { data })!
-  expect(immediateAnswer(tap, c, b)).toBe('accept')
+  expect(tap.decision).toBe('accept')
+  expect(immediateAnswer(tap, c, b)).toBeNull()
+  const counter = { ...c, state: 'countered', versions: [{ ...c.versions[0], author_user_id: b }] }
+  expect(immediateAnswer(tap, counter, a)).toBe('accept')
+  expect(immediateAnswer(tap, { ...counter, revision: 4 }, a)).toBeNull()
+  expect(immediateAnswer(tap, counter, b)).toBeNull()
+})
+it('TCT-008/009 only acts on a full current push, never a link, partial offer or counter for someone else', () => {
+  const tap = contractTap('CONTRACT_DECLINE', { data })!
+  expect(immediateAnswer(tap, c, b)).toBe('decline')
   expect(immediateAnswer(tap, c, a)).toBeNull()
   expect(immediateAnswer(tap, { ...c, revision: 4 }, b)).toBeNull()
   expect(

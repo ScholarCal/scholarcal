@@ -30,9 +30,9 @@ export class ScheduleMeetingHandler implements SkillHandler<InboundMeetingPropos
     const timeframeStart = new Date(Math.min(...starts)).toISOString()
     const timeframeEnd = new Date(Math.max(...ends)).toISOString()
     const { data: events } = await (db as any).from('user_events')
-      .select('start_time, end_time').eq('user_id', recipient.userId)
+      .select('start_time, end_time, status').eq('user_id', recipient.userId)
       .lt('start_time', timeframeEnd).gt('end_time', timeframeStart)
-    const ranked = new SlotEvaluator(events ?? []).rank(proposal.proposedTimes)
+    const ranked = new SlotEvaluator((events ?? []).filter((event: { status: string }) => event.status !== 'agent_job')).rank(proposal.proposedTimes)
     const { data: booking, error: bookingError } = await (db as any).from('agent_booking_negotiations').insert({
       owner_user_id: recipient.userId,
       host_agent_id: recipient.localDid,

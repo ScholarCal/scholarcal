@@ -4,6 +4,7 @@ import { signDraft } from '@/companion/contract-terms'
 import { signingBytes } from '@/lib/contracts/terms'
 import { POST, GET } from './route'
 import { GET as detail } from './[id]/route'
+import { GET as options, POST as setSchedule } from './[id]/schedule/route'
 import { POST as answer } from './[id]/answer/route'
 import { POST as grant } from './delegate-scope/route'
 import { GET as record } from './[id]/record/route'
@@ -231,4 +232,57 @@ it('TCT-021 retries a website offer with one write and explains recipient consen
   expect(await (await POST(request(retry))).json()).toMatchObject({ replayed: true })
   expect(rpc.mock.calls.filter(([name]) => name === 'contract_write')).toHaveLength(1)
   expect(offerError('CONSENT_REQUIRED')).toContain('This contact hasn’t allowed task offers from you')
+})
+
+it('TCT-028 schedules in the same transaction as the signed acceptance and leaves the hash unchanged', async () => {
+  session.mockResolvedValue({ authMode: 'bearer', user: { id: b } })
+  const schedule = { calendar_id: id, starts_at: '2098-01-01T00:00:00Z', duration_minutes: 45 }
+  const input = { contract_request_id: b, revision: 1, action: 'accept', schedule }
+  expect((await answer(request(input), ctx)).status).toBe(200)
+  expect(rpc.mock.calls.some(([name]) => name === 'contract_write')).toBe(false)
+  const [name, args] = rpc.mock.calls.at(-1)!
+  expect(name).toBe('contract_schedule')
+  expect(args).toMatchObject({ p_user: b, p_schedule: schedule, p_cmd: { kind: 'accept', id, request_id: b } })
+  expect(verifyBytes(signingBytes(a, a, b, 1, snapshot.versions[0].terms_hash),
+    args.p_cmd.proof.signature, pair.publicKey)).toBe(true)
+  expect((await answer(request({ ...input, action: 'decline' }), ctx)).status).toBe(400)
+  expect((await answer(request({ ...input, schedule: { ...schedule, duration_minutes: -5 } }), ctx)).status).toBe(400)
+})
+
+it('TCT-028/029 schedule reads and edits require an owner session and omit the private busy intervals', async () => {
+  session.mockResolvedValue({ authMode: 'api_key', user: { id: b } })
+  const start = { revision: 2, schedule: null }
+  expect((await options(request(), ctx)).status).toBe(401)
+  expect((await setSchedule(request(start), ctx)).status).toBe(401)
+  expect(rpc).not.toHaveBeenCalled()
+  session.mockResolvedValue({ authMode: 'cookie', user: { id: b } })
+  rpc.mockResolvedValueOnce({ data: { calendars: [{ id, name: 'Hermes', busy: [] }], current: null, deadline_at: null } })
+  const response = await options(request(undefined, '?duration_minutes=45'), ctx)
+  expect(await response.json()).toEqual({
+    duration_minutes: 45, calendars: [{ id, name: 'Hermes', starts_at: expect.any(String) }],
+  })
+  expect(rpc).toHaveBeenLastCalledWith('contract_schedule_options', { p_id: id, p_user: b })
+  expect((await setSchedule(request({ ...start, user_id: a }), ctx)).status).toBe(400)
+  expect((await setSchedule(request(start), ctx)).status).toBe(200)
+  expect(rpc).toHaveBeenLastCalledWith('contract_schedule', {
+    p_user: b, p_cmd: { kind: 'schedule', id, revision: 2 }, p_schedule: null,
+  })
+  rpc.mockResolvedValueOnce({ error: { message: 'RECIPIENT_ONLY' } })
+  expect((await setSchedule(request(start), ctx)).status).toBe(403)
+})
+
+it('TCT-029/030 holds future, unscheduled and missed contracts even for an authenticated device', async () => {
+  key.mockResolvedValue({ userId: b, keyId: b, scopes: ['agent:write'] })
+  authenticate.mockResolvedValue({ ok: true, value: { id, user_id: b, mcp_api_key_id: b } })
+  for (const flags of [
+    { scheduled_for: '2099-01-01T00:00:00Z' },
+    { scheduled_for: null, dispatch_held: true },
+    { scheduled_for: '2000-01-01T00:00:00Z', deadline_at: '2000-01-01T00:01:00Z' },
+  ]) {
+    rpc.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({ data: { ...snapshot, state: 'accepted', ...flags } })
+    const response = await get(request(undefined, '?claim=true&revision=1&contract_request_id=' + a), ctx)
+    expect(response.status).toBe(409)
+    expect((await response.json()).code).toBe('CONTRACT_NOT_DUE')
+  }
+  expect(rpc.mock.calls.some(([name]) => name === 'contract_write')).toBe(false)
 })

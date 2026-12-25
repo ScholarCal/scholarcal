@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { applePushPayload } from '../../supabase/functions/_shared/pushPresentation'
 import { ContractDetail, type Detail, turn } from '../../src/components/contracts/ContractDetail'
+import { local, scheduleChoice } from '../../src/components/contracts/ContractSchedule'
 import { requestStep } from './steps'
 import type { DeviceRecord } from '@/lib/devices/types'
 import type { Snapshot } from './state'
@@ -25,6 +26,48 @@ const detail = {
 } as unknown as Detail
 const screen = (state: string, user: string) =>
   renderToStaticMarkup(<ContractDetail user={user} c={{ ...detail, state }} busy={false} write={vi.fn()} />)
+it('TCT-028 offers both starts only to recipients, including after a deleted block', () => {
+  const offered = screen('offered', 'b')
+  expect(offered).toContain('Start now')
+  expect(offered).toContain('Schedule')
+  expect(screen('accepted', 'b')).toContain('Schedule')
+  expect(screen('in_progress', 'b')).not.toContain('Schedule')
+  const counter = { ...detail, state: 'countered', versions: [{ ...detail.versions[0], author_user_id: 'b' }] }
+  const answer = renderToStaticMarkup(<ContractDetail user="a" c={counter} busy={false} write={vi.fn()} />)
+  expect(answer).toContain('Accept')
+  expect(answer).not.toContain('Start now')
+  expect(answer).not.toContain('Schedule')
+  const held = { ...detail, state: 'accepted', dispatch_held: true }
+  const resume = renderToStaticMarkup(<ContractDetail user="b" c={held} busy={false} write={vi.fn()} />)
+  expect(resume).toContain('Accepted, not scheduled')
+  expect(resume).toContain('Start now')
+  expect(resume).toContain('Schedule')
+})
+it('TCT-028 converts local time to UTC, retaining the full estimate and checking both ends', () => {
+  const start = '2099-08-01T08:00:00.000Z'
+  const deadline = '2099-08-01T08:45:00.000Z'
+  const time = local(start)
+  expect(scheduleChoice(id, time, 45, deadline)).toEqual({
+    calendar_id: id,
+    starts_at: start,
+    duration_minutes: 45,
+  })
+  for (const invalid of [0, 0.5, 46, 1441]) expect(scheduleChoice(id, time, invalid, deadline)).toBeNull()
+  expect(scheduleChoice('', time, 30, deadline)).toBeNull()
+  expect(scheduleChoice(id, '', 30, deadline)).toBeNull()
+  expect(scheduleChoice(id, local('2000-01-01T00:00:00Z'), 30, null)).toBeNull()
+})
+it('TCT-029 displays the scheduled instant in the sender’s local time without schedule controls', () => {
+  const scheduled_for = '2099-08-01T08:00:00.000Z'
+  const scheduled = { ...detail, state: 'accepted', scheduled_for }
+  const render = (user: string) =>
+    renderToStaticMarkup(<ContractDetail user={user} c={scheduled} busy={false} write={vi.fn()} />)
+  expect(render('a')).toContain('Scheduled for')
+  expect(render('a')).toContain(new Date(scheduled_for).toLocaleString())
+  expect(render('a')).not.toContain('Reschedule')
+  expect(render('a')).not.toContain('Start now')
+  expect(render('b')).toContain('Reschedule')
+})
 it('TCT-008/009 reserves time sensitive buttons for offers and counters', () => {
   const push = (kind: string) =>
     applePushPayload({ title: 'Ada', body: 'Review', data: { kind, contract_id: id } }).aps
