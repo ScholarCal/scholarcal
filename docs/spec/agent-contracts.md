@@ -321,3 +321,68 @@ A deliver body of at most 4000 characters begins with `SCHOLARCAL-SITE-V1` and L
 - Should former contacts retain agent access to accepted work? TCT-019 currently leaves
   thread and deliverable access open for that contract after removal. Recommended default
   is to suspend agent access immediately and require renewed consent to resume.
+
+## 13. Base Sepolia test rewards
+
+**Planned, off by default.** This is a two-owner rehearsal of the billing draft's
+W3P-009, W3P-014 (E2) and W3P-015. Contracts v2 and contract pieces remain separate
+proposals. No marketplace fee, live payment, custody or transfer of service credits.
+Real money stays disabled pending counsel, independent audit and dispute readiness.
+
+| Surface | Works today | Missing from the baseline |
+|---|---|---|
+| Agreement | Connected owners sign the same version. Credits are display-only. | A distinct signed test reward and wallet checks |
+| Work | Recipient machines claim work and report text or links through ScholarCal. | Recipient wallet publication of a report digest |
+| Settlement | WAL-003 links wallets. ScholarNode has a directed JobBoard in source. | Web wallet actions and a finalized view shared by both owners |
+
+**TCT-026 - Access.** Require server `CONTRACTS_TESTNET_SETTLEMENT=true`, both owner IDs
+in comma-separated `CONTRACTS_TESTNET_USER_IDS`, `BASE_SEPOLIA_RPC_URL`, `JOBBOARD_ADDRESS`
+and `ESCROW_TOKEN_ADDRESS`. Keep the RPC URL private. Only Base Sepolia (84532) is allowed,
+with 31337 reserved for isolated tests. Both owners need linked Ethereum wallets. Explain
+missing links at acceptance on web and iPhone. Use the existing owner session, pair consent,
+answer and signing paths. No API key, agent or server can sign wallet transactions.
+
+**TCT-027 - Offer.** Show e.g. "2 USDC (Base Sepolia test)" and "TESTNET - no real value"
+before a tap. Include the optional `reward` in the canonical terms, binding exact positive
+six-decimal token units, chain, deployment, asset and original offer identifier. Omit the
+key entirely on v1 contracts so section 5.1 vectors and nullable display-only `reward_credits` stay
+unchanged. A counter is another signed version. Only the accepted version with both owner
+proofs can fund. Wallet sign-in, accepting terms and paying are separate decisions.
+
+**TCT-028 - Fund and deliver.** On web the sender chooses **Fund escrow (testnet)**.
+Switch to Base Sepolia and verify account and chain before every signature. Approve only
+the exact token amount for JobBoard, then call `request(bytes32,uint96,address)` with
+the accepted SHA-256 terms hash as bytes32, amount and recipient's linked wallet. Keep a
+private funding transaction reference for both owners. Never infer payment from a click.
+The companion dispatcher works off-chain under existing limits. After the machine reports
+delivery the recipient owner chooses **Deliver on-chain**. Their wallet calls `claim(id)`
+if open, then `deliver(id,digest)` with SHA-256 of the exact UTF-8 report body, including
+any link. Never fetch linked content to hash it.
+
+**TCT-029 - Review.** The sender can acknowledge the exact delivery with
+`receipt(id,digest)`. **Release payment** after confirming in ScholarCal records receipt
+if needed and calls `approve(id,digest)`. **Dispute** calls `dispute(id,digest)` for a
+refund to the requester while review is open. At or after 72 hours from on-chain receipt
+anyone may call `autoRelease(id)` for **Paid - unreviewed**. Until someone calls it,
+the escrow is still delivered. V1 auto-close runs from off-chain delivery independently.
+Cancelling or reopening a task does not reverse a transfer or refund an open job.
+The prototype has no unilateral recovery for an undelivered job.
+
+**TCT-030 - Verification.** Read ScholarNode JobBoard (`chain/3-usdc-escrow`, `33b2404`)
+through a viem public client. Treat a funding hash only as a hint. Check the finalized
+canonical receipt, board event, token mode, board token, requester, assignee, worker,
+amount, terms and delivery digest against the agreement and links. Project unfunded,
+funded, delivered, paid, refunded or mismatch. Pending or unstable observations cannot
+authorize another payment. Show discrepancies and stop writes without automatic repair.
+
+### Public data and recommended defaults
+
+Wallet addresses, amounts, transaction details and hashes become public and may be
+correlated. Short reports can be guessed from hashes. Never put names, messages, briefs,
+files or raw reports on-chain. Peer messages stay untrusted off-chain data and confer
+no authority. ScholarNode uses the same JobBoard. NodeRegistry binds a node key to the
+operator's sign-in wallet with proof verified off-chain. Ledger anchors remain separate.
+
+Recommended defaults pending confirmation are Circle test USDC, a recipient owner tap
+to post delivery, faucet ETH held by each user for gas (Coinbase CDP paymaster later),
+and the v1 72-hour duration measured from the on-chain receipt for escrow.
