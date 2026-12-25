@@ -3124,7 +3124,7 @@ capabilities:
     area: "agents"
     status: "partial"
     confidence: "medium"
-    target_requirements: ["TCT-001", "TCT-002", "TCT-003", "TCT-004", "TCT-005", "TCT-006", "TCT-007", "TCT-008", "TCT-009", "TCT-010", "TCT-011", "TCT-012", "TCT-013", "TCT-014", "TCT-015", "TCT-016", "TCT-017", "TCT-018", "TCT-019", "TCT-020", "TCT-021", "TCT-022", "TCT-023", "TCT-024", "TCT-025"]
+    target_requirements: ["TCT-001", "TCT-002", "TCT-003", "TCT-004", "TCT-005", "TCT-006", "TCT-007", "TCT-008", "TCT-009", "TCT-010", "TCT-011", "TCT-012", "TCT-013", "TCT-014", "TCT-015", "TCT-016", "TCT-017", "TCT-018", "TCT-019", "TCT-020", "TCT-021", "TCT-022", "TCT-023", "TCT-024", "TCT-025", "TCT-026", "TCT-027", "TCT-028", "TCT-029", "TCT-030"]
     current: >-
       Server core implemented. Directional consent, signed versions, session-only decisions,
       expiry, delivery confirmation, revocation and owner-scoped MCP routes are in source.
@@ -3133,6 +3133,7 @@ capabilities:
       Owners can request websites from connected contacts and preview or download validated deliveries.
       Contracts opens from its own web sidebar section (TCT-023).
       Owners can request 3D prints with a browser-side model check (TCT-024). No file storage or printer control.
+      TODO: Base Sepolia test rewards (TCT-026..030) await implementation and two-wallet verification.
       Printer owners can list stocked materials and send a signed quote (TCT-025). No payment is taken.
       TODO: migration 20261221215000_print_profiles.sql needs the owner's OK before it is applied to production.
     evidence:
