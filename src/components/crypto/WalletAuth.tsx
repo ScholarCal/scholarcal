@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { Chain } from '@/lib/auth/walletChallenge'
+import { connectEvm, type Eip1193 } from './evm'
 
 type Phantom = {
   connect(): Promise<{ publicKey: { toBase58(): string } }>
@@ -12,7 +13,6 @@ type Bridge = { openWallet?: (chain: Chain, ticket: string) => Promise<boolean> 
 function providers() {
   const scope = window as Window & { phantom?: { solana?: Phantom }; scholarcal?: Bridge }
   return {
-    ethereum: scope.ethereum,
     solana:
       scope.phantom?.solana ?? (scope.solana?.isPhantom ? (scope.solana as unknown as Phantom) : undefined),
     desktop: scope.scholarcal?.openWallet,
@@ -31,30 +31,7 @@ async function request(body?: Record<string, unknown>) {
   return result
 }
 
-type Eip1193 = { request(args: { method: string; params?: unknown[] }): Promise<unknown> }
-
 const isPhone = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
-
-/**
- * WAL-003: with no injected Ethereum wallet, MetaMask Connect (MetaMask's own SDK) connects
- * MetaMask anyway: a QR code on a computer, a deeplink into the MetaMask app on a phone.
- */
-async function metaMaskConnect(): Promise<{ provider: Eip1193; address: string; chainId: number; done(): Promise<void> }> {
-  const { createEVMClient } = await import('@metamask/connect-evm')
-  const client = await createEVMClient({
-    dapp: { name: 'ScholarCal', url: location.origin },
-    api: { supportedNetworks: { '0x1': 'https://ethereum-rpc.publicnode.com' } },
-    analytics: { enabled: false },
-  })
-  const { accounts, chainId } = await client.connect({ chainIds: ['0x1'] })
-  if (!accounts?.[0]) throw Error('MetaMask did not share an account.')
-  return {
-    provider: client.getProvider() as Eip1193,
-    address: accounts[0],
-    chainId: Number(chainId ?? 1),
-    done: () => client.disconnect().catch(() => undefined),
-  }
-}
 
 /** WAL-003: with no Phantom extension, a phone opens this page in Phantom's in-app browser. */
 function openInPhantom() {
@@ -72,18 +49,13 @@ export function walletReachable(chain: Chain) {
 }
 
 async function sign(chain: Chain, ticket: string) {
-  const { ethereum, solana } = providers()
+  const { solana } = providers()
   let address: string, chainId: number | undefined
-  let eth = ethereum as Eip1193 | undefined
+  let eth: Eip1193 | undefined
   let done = async () => undefined as void
   if (chain === 'ethereum') {
-    if (eth) {
-      address = ((await eth.request({ method: 'eth_requestAccounts' })) as string[])[0]
-      chainId = Number(await eth.request({ method: 'eth_chainId' }))
-    } else {
-      const connected = await metaMaskConnect()
-      ;({ provider: eth, address, chainId, done } = connected)
-    }
+    const connected = await connectEvm('0x1', 'https://ethereum-rpc.publicnode.com')
+    ;({ provider: eth, address, chainId, done } = connected)
   } else if (chain === 'solana' && solana) {
     address = (await solana.connect()).publicKey.toBase58()
   } else throw Error('Open this page in a browser with the matching wallet installed.')
