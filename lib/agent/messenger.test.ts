@@ -199,6 +199,7 @@ describe('sendAgentMessage', () => {
 
     expect(mockEnqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
       type: 'a2a_scheduling_update',
+      decision: 'counter',
       target: { userId: 'user-b', entityId: 'msg-001' },
       detail: 'counter-proposed new times',
       proposal: { title: 'Sync', times: [{ start: '2027-01-01T17:00:00Z', end: '2027-01-01T17:30:00Z' }] },
@@ -206,6 +207,19 @@ describe('sendAgentMessage', () => {
     }))
     // Never the sender's session client for the recipient's settings.
     expect(supabase.from).not.toHaveBeenCalledWith('user_settings')
+  })
+
+  it.each(['accept', 'decline', 'cancel'] as const)('marks %s updates as terminal even if the row has times', async decision => {
+    const supabase = createMockSupabase({
+      insertData: { ...SAMPLE_ROW, message_type: decision, payload: {
+        alternativeTimes: [{ start: '2027-01-01T17:00:00Z', end: '2027-01-01T17:30:00Z' }],
+      } },
+      selectData: [{ id: 'agent-b', user_id: 'user-b', display_name: 'Bob' }],
+    })
+    await sendAgentMessage(supabase, 'agent-a', 'agent-b', 'conv-001', decision, { reason: 'Final reply' })
+    const notice = mockEnqueueNotification.mock.calls[0][0]
+    expect(notice).toMatchObject({ type: 'a2a_scheduling_update', decision })
+    expect(notice).not.toHaveProperty('proposal')
   })
 })
 describe('getPendingMessages', () => {

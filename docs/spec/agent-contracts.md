@@ -135,13 +135,13 @@ key and never falls back to the server. See `companion/contract-terms.js` and `l
 Notifications reuse the inbound A2A notifier and the recipient's own channel settings
 (`notifyInboundSkill`, `channelPolicy`), so quiet hours and opt-outs apply.
 
-1. **New offer → recipient.** An iPhone actionable push (new category `task_contract`, built
-   like `agent_approval`) that is time-sensitive. It shows who sent it, the task (first 240
-   characters), the deadline and the limits. Buttons: **Accept** and **Decline**, both needing
-   the phone unlocked. **Modify** is not a button: tapping the notification opens the contract
-   in the app with Modify, as do Android and the web. As with DEV-036, if the task was cut
-   short, the buttons open the full contract instead of answering blind.
-2. **Counter → the other owner.** The same push with Accept / Decline; tapping opens the
+1. **New offer → recipient.** The time-sensitive iPhone push for `task_contract` uses
+   `SCHOLARCAL_CONTRACT`. It shows the sender, task (first 240 characters), deadline and
+   limits. **Accept**, **Decline** and **Modify** require unlock. Modify loads the current
+   terms into the counter editor without signing or submitting anything. A truncated offer
+   requires review in the app. The web and iPhone bells offer the same three buttons.
+   On web, confirm the selected response in the contract. Recipients retain Start now and Schedule.
+2. **Counter → the other owner.** The same push with Accept / Decline / Modify. Tapping opens the
    counter with the changes highlighted.
 3. **Accepted / declined / expired → sender's owner.** A normal push and an in-app notice.
    The sender's agent sees the change on its next `get_contract`.
@@ -280,7 +280,7 @@ owners. Event inserts enqueue notices. End-to-end device checks remain pending.
 | `TCT-005` | A contract takes effect only when both owners have signed the same `terms_hash`; versions, signatures and events are insert-only, and verification distinguishes iPhone owner proof from server attestation per §5 (DEV-013, DEV-016). | implemented |
 | `TCT-006` | States are draft, offered, countered, accepted, in_progress, delivered, accepted_delivery, declined, expired and cancelled, with versioned, idempotent, audited transitions; accepted and in_progress have no automatic timeout pending §12. | implemented |
 | `TCT-007` | Unanswered offers and counters expire at `expiry` (default 72 h, at most 14 days). | implemented |
-| `TCT-008` | A new offer reaches the recipient as a time-sensitive iPhone push with Accept and Decline; tapping opens the contract with Modify; a truncated task makes the buttons open the app instead. | implemented |
+| `TCT-008` | A time-sensitive offer has Accept, Decline and Modify. Modify opens the counter editor. A truncated offer requires review before answering. | implemented |
 | `TCT-009` | Counters reach the other owner as the same actionable push; accept/decline/expire/deliver/cancel notify the sender's owner; notifications follow the recipient's channel settings. | implemented |
 | `TCT-010` | Pending offers stay in the app inbox and in any open ScholarCal window until answered or expired. | implemented |
 | `TCT-011` | MCP `send_contract`, `list_contracts`, `get_contract` and `report_contract` exist on public v1 with `agent:read`/`agent:write`, scoped to the calling owner. | implemented |

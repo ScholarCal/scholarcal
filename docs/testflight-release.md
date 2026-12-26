@@ -5,7 +5,19 @@ The iOS app is a Capacitor 8 client for iPhone and iPad. Its bundle ID is
 version is `1.0` build `3`. Release archives use production APNs and the public
 API at `https://scholarcal.com`.
 
-## Status as of 2026-12-11 — next upload is build 26
+## Invitation actions for version 1.0 build 29
+
+Build 29 is prepared in all six Xcode configurations. This change does not upload a build.
+Keep the recorded highest accepted upload at 27 until a newer upload is confirmed.
+Before archiving, check App Store Connect for intervening uploads. Follow the build-number
+procedure below if 29 is already taken.
+
+Verify [ACC-NTF-027-01 through 04](./spec/acceptance-matrix.md) on a physical iPhone
+with a second account sending real invitations. Check both cold and warm launches,
+including untimed Accept, Reschedule and Modify. Verify the same controls in the web
+and phone bells. The sending service must also use the updated APNs presentation rules.
+
+## Historical status as of 2026-12-11 — next upload was build 26
 
 - **Build numbers.** Builds 21–25 were archived on the owner's Mac with
   `CURRENT_PROJECT_VERSION=<n>` on the `xcodebuild` command line

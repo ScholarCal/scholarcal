@@ -1310,7 +1310,7 @@ capabilities:
     status: "partial"
     confidence: "medium"
     current: >-
-      Actionable proposals MUST carry the displayed time and APNs category SCHOLARCAL_PROPOSAL. After unlock, Accept and Decline MUST respond once and Reschedule MUST open suggestions without sending.
+      Meeting proposals use SCHOLARCAL_PROPOSAL with an interval when available. Accept requires the exact interval or opens review. Reschedule opens suggestions without sending.
     evidence:
       - "2026-12-19 passed at 1c7b16a8: mobile/src/lib/proposals.test.ts, lib/notifications/contactNotifications.test.ts"
     target_requirements: ["IOS-023"]
@@ -2904,6 +2904,18 @@ capabilities:
       Contacts opens the targeted offer and supports a time-specific response or counter. Physical iPhone verification needs a new TestFlight build.
     evidence:
       - "2026-12-15 (commit b3698aae520951c606c38c5a418f6b40b8500102) mobile/src/lib/proposals.test.ts and mobile/src/lib/deepLinks.test.ts passed locally. The Contacts preview exercised both counter paths with synthetic data."
+
+  - id: "notifications.invitation_actions"
+    area: "notifications"
+    status: "partial"
+    confidence: "medium"
+    target_requirements: ["NTF-027"]
+    current: >-
+      Both bells and iPhone notification actions support contacts, events, assignments,
+      meetings and contract offers. Modify and Reschedule open review without sending.
+      Physical iPhone checks are pending for build 29.
+    evidence:
+      - "lib/requests/notificationInvitation.test.tsx, lib/notifications/pushPresentation.test.ts, mobile/src/lib/proposals.test.ts, lib/contracts/inbox.test.tsx"
 
   - id: "operations.desktop_shell_updates"
     area: "operations"

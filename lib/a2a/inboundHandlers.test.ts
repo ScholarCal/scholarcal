@@ -44,6 +44,9 @@ function createDb(options: {
     if (operation.table === 'agent_booking_negotiations' && operation.kind === 'select') {
       return { data: options.negotiation ?? null, error: null }
     }
+    if (operation.table === 'agent_booking_negotiations' && operation.kind === 'insert') {
+      return { data: { id: 'booking-1', ...operation.payload }, error: null }
+    }
     if (operation.table === 'tasks' && operation.kind === 'upsert') {
       return { data: { id: 'task-1', status: 'inbox' }, error: null }
     }
@@ -176,6 +179,25 @@ describe('receiveInboundSkillRequest', () => {
     }))
   })
 
+  it.each([true, false])('places only open intervals in the bell (has a free time: %s)', async hasFreeTime => {
+    const busy = { start: '2026-07-16T14:00:00.000Z', end: '2026-07-16T14:30:00.000Z' }
+    const free = { start: '2026-07-16T15:00:00.000Z', end: '2026-07-16T15:30:00.000Z' }
+    const { db, operations } = createDb({ events: [{ start_time: busy.start, end_time: busy.end }] })
+    await receiveInboundSkillRequest({
+      db,
+      recipient,
+      messageId: 'message-1',
+      request: request({
+        skill: 'schedule_meeting', title: 'Project review', durationMinutes: 30, proposedTimes: hasFreeTime ? [busy, free] : [busy],
+      }),
+    })
+    const item = operations.find(op => op.table === 'notification_queue' && op.kind === 'insert')
+    expect(item?.payload.payload).toEqual({
+      kind: 'a2a_meeting_proposal', negotiation_id: 'booking-1',
+      ...(hasFreeTime && { proposal_start: free.start, proposal_end: free.end }),
+    })
+  })
+
   it('turns a valid reschedule into a conflict-checked counter proposal', async () => {
     const negotiationId = '11111111-1111-4111-8111-111111111111'
     const { db, operations } = createDb({
@@ -216,6 +238,11 @@ describe('receiveInboundSkillRequest', () => {
       kind: 'update',
       payload: { status: 'countered' },
     }))
+    const item = operations.find(op => op.table === 'notification_queue' && op.kind === 'insert')
+    expect(item?.payload.payload).toMatchObject({
+      kind: 'a2a_reschedule', negotiation_id: negotiationId,
+      proposal_start: '2026-07-16T14:00:00.000Z', proposal_end: '2026-07-16T14:30:00.000Z',
+    })
   })
 
   it('cancels only a matching active negotiation and records the peer action', async () => {

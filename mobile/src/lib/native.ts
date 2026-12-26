@@ -13,6 +13,8 @@ import { apiJson, patchJson, postJson } from './api'
 import { APPROVAL_TAP_EVENT, approvalTapFromLink, approvalTapFromPush, holdApprovalTap } from './approvals'
 import { deepLinkFromPushData, parseDeepLink, pushDetail } from './deepLinks'
 import { proposalTap } from './proposals'
+import { invitationTap } from '../../../lib/requests/notificationInvitation'
+import { invitationDestination } from './invitationDestination'
 import { DevicePushToken, SilentPushReregistration, upsertPushSubscription } from './pushRegistration'
 import { toPushPermission, type PushPermission } from './pushSettingState'
 
@@ -73,6 +75,8 @@ export async function initializeNative(onDeepLink: (target: DeepLinkTarget) => v
     if (approval) { holdApprovalTap(approval); window.dispatchEvent(new Event(APPROVAL_TAP_EVENT)); return }
     const proposal = proposalTap(actionId, data)
     if (proposal) { onDeepLink({ tab: 'contacts', entityId: proposal.id, proposal }); return }
+    const invitation = invitationTap(actionId, data)
+    if (invitation) { onDeepLink(invitationDestination(invitation)); return }
     const target = deepLinkFromPushData(data)
     if (target && (target.action === 'agent-job' || (target.tab === 'contacts' && target.entityId && (data?.agent_message_id || (data?.data as Record<string, unknown> | undefined)?.agent_message_id)))) onDeepLink(target)
     else onDeepLink({ ...(target ?? { tab: 'calendar' }), push: pushDetail(notification) })

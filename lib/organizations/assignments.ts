@@ -276,8 +276,14 @@ export class EventAssignmentService {
     const rows = (data ?? []) as Assignment[]
     const works = await readWorkItems(this.db, [eventId, ...rows.map((row) => row.depends_on_event_id ?? '')])
     const names = await this.names([...rows.map((row) => row.assignee_user_id), ...rows.map((row) => row.assigned_by ?? '')])
+    const { id, title, start_time, end_time, all_day } = context.event
     return {
       event_id: eventId,
+      // Assignees can preview the same facts as listMine, even when the
+      // calendar is hidden. The owner-only event editor cannot load them.
+      ...(rows.some(row => row.assignee_user_id === callerId) && {
+        event: { id, title, start_time, end_time, all_day: Boolean(all_day) },
+      }),
       organization_id: context.organizationId,
       can_assign: Boolean(context.organizationId && context.canEdit),
       can_set_work: context.canEdit,
@@ -352,17 +358,19 @@ export class EventAssignmentService {
   }
 
   /** The assignee sets their own status (in_progress / done / declined). */
-  async setMyStatus(callerId: string, assignmentId: string, status: AssigneeSettableStatus): Promise<Assignment> {
+  async setMyStatus(callerId: string, assignmentId: string, status: AssigneeSettableStatus, fromInvitation = false): Promise<Assignment> {
     if (!ASSIGNEE_SETTABLE_STATUSES.includes(status)) {
       throw new AssignmentError(400, 'INVALID_STATUS', 'status must be in_progress, done or declined')
     }
     const nowIso = this.now().toISOString()
-    const { data, error } = await this.db
+    let update = this.db
       .from('event_assignments')
       .update({ status, completed_at: status === 'done' ? nowIso : null, updated_at: nowIso })
       .eq('id', assignmentId)
       .eq('assignee_user_id', callerId)
-      .select('*')
+    // A delayed alert must never reopen completed work or override a later answer.
+    if (fromInvitation) update = update.in('status', ['pending', 'waiting', 'ready'])
+    const { data, error } = await update.select('*')
     if (error) throw new Error(error.message)
     const row = (data ?? [])[0] as Assignment | undefined
     if (!row) throw new AssignmentError(404, 'ASSIGNMENT_NOT_FOUND', 'Assignment not found')

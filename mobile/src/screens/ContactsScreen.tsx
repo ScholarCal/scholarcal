@@ -479,6 +479,11 @@ export function ContactsScreen({
       {status && <div className="contacts-feedback success">{status}</div>}
     </div>
 
+    {target?.proposal?.bookingOnly && (
+      <section className="contacts-section" id={entityElementId(target.proposal.id)}>
+        <ProposalCard key={target.proposal.id} bookingId={target.proposal.id} tap={target.proposal} onSent={() => void load(true)} />
+      </section>
+    )}
     <section className="contacts-section">
       <button
         type="button"

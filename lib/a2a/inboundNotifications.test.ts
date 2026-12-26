@@ -155,7 +155,7 @@ describe('inbound A2A delivery follows the recipient\'s own settings (AGT-NTF-04
     const push = upsert.mock.calls[0][0][0]
     expect(push.body).toContain('3:00–3:30 PM')
     expect(push.body).toContain('Coffee')
-    expect(push.payload.proposal_start).toBe(times[1].start)
+    expect(push.payload).toMatchObject({ decision: 'counter', proposal_start: times[1].start, proposal_end: times[1].end })
   })
 
   it('a delegated task keeps its push (no email/SMS); a counter-proposal can text a consenting recipient', async () => {

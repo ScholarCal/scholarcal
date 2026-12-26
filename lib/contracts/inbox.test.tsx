@@ -1,8 +1,14 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { applePushPayload } from '../../supabase/functions/_shared/pushPresentation'
 import { ContractDetail, type Detail, turn } from '../../src/components/contracts/ContractDetail'
+import { ContractNotificationActions as WebActions } from '../../src/components/contracts/ContractNotificationActions'
+import { ContractNavContext } from '../../src/components/contracts/ContractsNav'
+import { ContractNotificationActions as PhoneActions } from '../../mobile/src/components/ContractNotificationActions'
+import { contractTap } from '../../mobile/src/lib/contracts'
+import { contractActions } from './notificationActions'
 import { local, scheduleChoice } from '../../src/components/contracts/ContractSchedule'
 import { requestStep } from './steps'
 import type { DeviceRecord } from '@/lib/devices/types'
@@ -77,6 +83,64 @@ it('TCT-008/009 reserves time sensitive buttons for offers and counters', () => 
     'thread-id': 'scholarcal:' + id,
   })
   for (const kind of ['contract_update', 'contract_draft']) expect(push(kind).category).toBeUndefined()
+})
+it('TCT-008/009 both bells expose the same actions only for identified offers and counters', () => {
+  const nav = { contracts: [], status: 'ready' as const, open: vi.fn() }
+  const render = (kind: string, contract_id = id) => {
+    const payload = { kind, contract_id, whole_text: '1', revision: '2' }
+    const onOpen = vi.fn()
+    return [
+      renderToStaticMarkup(
+        <ContractNavContext.Provider value={{ nav, setNav: vi.fn() }}>
+          <WebActions payload={payload} onOpen={onOpen} />
+        </ContractNavContext.Provider>
+      ),
+      renderToStaticMarkup(<PhoneActions payload={payload} onOpen={onOpen} />),
+    ]
+  }
+  for (const html of render('task_contract')) {
+    expect(html.match(/<button/g)).toHaveLength(3)
+    for (const label of ['Accept', 'Decline', 'Modify']) expect(html).toContain('>' + label + '</button>')
+    expect(html).not.toContain('disabled')
+  }
+  for (const kind of ['contract_draft', 'contract_update', 'agent_approval']) expect(render(kind)).toEqual(['', ''])
+  expect(render('task_contract', '-'.repeat(36))).toEqual(['', ''])
+  expect(nav.open).not.toHaveBeenCalled()
+  for (const { action, identifier } of contractActions) {
+    const tap = contractTap(identifier, { kind: 'task_contract', contract_id: id, whole_text: '1', revision: '2' })
+    expect(tap).toMatchObject({ id, decision: action === 'modify' ? null : action, modify: action === 'modify' })
+  }
+})
+it('TCT-008/009 Modify opens the existing editor only on the signed-in party’s turn and never submits', () => {
+  const write = vi.fn()
+  const offer = {
+    ...detail,
+    versions: [{
+      ...detail.versions[0],
+      terms: { ...detail.versions[0].terms, deliverable: 'A summary', reply: 'Prior note' },
+    }],
+  }
+  const show = (c: Detail, user: string) =>
+    renderToStaticMarkup(<ContractDetail c={c} user={user} initialAction="modify" busy={false} write={write} />)
+  const html = show(offer, 'b')
+  expect(html).toContain('Send counter')
+  expect(html).toContain('>Review</textarea>')
+  expect(html).toContain('>A summary</textarea>')
+  expect(html).not.toContain('>Prior note</textarea>')
+  expect(show(offer, 'a')).not.toContain('Send counter')
+  expect(show({ ...offer, state: 'accepted' }, 'b')).not.toContain('Send counter')
+  const counter = { ...offer, state: 'countered', versions: [{ ...offer.versions[0], author_user_id: 'b' }] }
+  expect(show(counter, 'a')).toContain('Send counter')
+  expect(show(counter, 'b')).not.toContain('Send counter')
+  expect(write).not.toHaveBeenCalled()
+})
+it('TCT-008/009 mounts contract actions and passes Modify through both authenticated review screens', () => {
+  const source = (file: string) => readFileSync(new URL('../../' + file, import.meta.url), 'utf8')
+  for (const file of ['src/components/notifications/NotificationBell.tsx', 'mobile/src/components/NotificationCenter.tsx']) {
+    expect(source(file)).toContain('<ContractNotificationActions')
+  }
+  expect(source('mobile/src/components/ContractPrompt.tsx')).toContain("initialAction={tap?.modify ? 'modify' : undefined}")
+  expect(source('src/components/contracts/ContractInbox.tsx')).toContain('initialAction={initialAction}')
 })
 it('TCT-010 only the answering party sees decisions, including receipt and reopening', () => {
   for (const label of [

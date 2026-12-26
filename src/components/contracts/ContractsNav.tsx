@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp, Box, FileSignature, Globe, UserCheck } from 'lucide-react'
-import type { ContractAction } from './ContractDetail'
+import type { ContractAction } from '../../../lib/contracts/notificationActions'
 
 export type ContractRow = {
   id: string

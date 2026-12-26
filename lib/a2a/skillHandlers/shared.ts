@@ -259,6 +259,12 @@ export async function loadScopedNegotiation(
   return participants.has(recipient.localDid) && participants.has(recipient.peerDid) ? data : null
 }
 
+/** Only show an open candidate from this round, in the handler's ranked order. */
+export function proposedInterval(candidates: readonly { status: string; start_time: string; end_time: string }[]) {
+  const first = candidates.find(slot => slot.status === 'proposed')
+  return first ? { proposal_start: first.start_time, proposal_end: first.end_time } : {}
+}
+
 export async function notifyInboundSkill(input: {
   db: SupabaseClient
   recipient: PairedRecipient

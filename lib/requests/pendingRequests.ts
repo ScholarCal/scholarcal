@@ -23,6 +23,16 @@ export type PendingRequest = {
     | { invitationId: string }
   proposedTimes?: Array<{ id: string; start: string; end: string }>
   durationMinutes?: number
+  eventDetails?: { description?: string | null; location?: string | null; message?: string | null }
+}
+
+/** Counters append a batch without removing earlier candidates. Rows in a
+ * batch share the database transaction's created_at. Never offer an earlier
+ * round when the new batch contains only rejected or owner-proposed times. */
+export function currentOffer<T extends { created_at?: string }>(status: string, rows: T[]): T[] {
+  if (status !== 'countered' || !rows.length || rows.some(row => !row.created_at)) return rows
+  const latest = rows.reduce((last, row) => row.created_at! > last ? row.created_at! : last, '')
+  return rows.filter(row => row.created_at === latest)
 }
 
 export function normalizeEventInvite(row: {
@@ -31,6 +41,9 @@ export function normalizeEventInvite(row: {
   sender_name: string
   proposed_start_time: string
   proposed_end_time?: string
+  event_description?: string | null
+  event_location?: string | null
+  message?: string | null
 }): PendingRequest {
   return {
     kind: 'event_invite',
@@ -39,6 +52,7 @@ export function normalizeEventInvite(row: {
     from: row.sender_name,
     subtitle: `Invited you for ${formatSlot(row.proposed_start_time)}`,
     acceptRef: { invitationId: row.id },
+    eventDetails: { description: row.event_description, location: row.event_location, message: row.message },
     ...(row.proposed_end_time ? { proposedTimes: [{ id: row.id, start: row.proposed_start_time, end: row.proposed_end_time }] } : {}),
   }
 }
@@ -59,12 +73,21 @@ export type MeetingMessageRow = {
   fromDisplayName: string
   subject: string | null
   negotiationId: string | null
-  payload: { title?: string; proposedTimes?: Array<{ start: string; end: string }> } | null
+  payload: {
+    title?: string
+    proposedTimes?: Array<{ start: string; end: string }>
+    alternativeTimes?: Array<{ start: string; end: string }>
+    durationMinutes?: number
+  } | null
 }
 
 export function normalizeMeetingRequest(row: MeetingMessageRow): PendingRequest {
   const title = row.payload?.title ?? row.subject ?? 'Meeting request'
-  const firstSlot = row.payload?.proposedTimes?.[0]
+  const times = row.payload?.alternativeTimes ?? row.payload?.proposedTimes
+  const proposedTimes = Array.isArray(times) ? times.flatMap((slot, index) =>
+    typeof slot?.start === 'string' && typeof slot.end === 'string' && Date.parse(slot.end) > Date.parse(slot.start)
+      ? [{ start: slot.start, end: slot.end, id: String(index) }] : []) : []
+  const firstSlot = proposedTimes[0]
   const subtitle = firstSlot
     ? `Proposed ${formatSlot(firstSlot.start)}`
     : `${row.fromDisplayName} proposed a meeting`
@@ -75,7 +98,8 @@ export function normalizeMeetingRequest(row: MeetingMessageRow): PendingRequest 
     from: row.fromDisplayName,
     subtitle,
     acceptRef: { messageId: row.id },
-    proposedTimes: row.payload?.proposedTimes?.map((slot, index) => ({ ...slot, id: String(index) })),
+    proposedTimes,
+    ...(typeof row.payload?.durationMinutes === 'number' && row.payload.durationMinutes > 0 && { durationMinutes: row.payload.durationMinutes }),
   }
 }
 

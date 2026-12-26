@@ -8,7 +8,7 @@ import {
 } from '../lib/proposals'
 
 type Details = {
-  negotiation: { status: string; duration_minutes: number; host_agent_id: string }
+  negotiation: { title?: string; status: string; duration_minutes: number; host_agent_id: string; metadata?: { pendingMove?: unknown } }
   candidates: Candidate[]
 }
 
@@ -18,12 +18,12 @@ function range(slot: Pick<Slot, 'start_time' | 'end_time'>) {
   }).formatRange(new Date(slot.start_time), new Date(slot.end_time))
 }
 
-export function ProposalCard({ message, tap, onSent }: {
-  message: AgentNotification
+export function ProposalCard({ message, bookingId, tap, onSent }: {
   tap?: ProposalTap
   onSent: () => void
-}) {
-  const booking = typeof message.payload.negotiation_id === 'string' ? message.payload.negotiation_id : null
+} & ({ message: AgentNotification; bookingId?: never } | { message?: never; bookingId: string })) {
+  const id = message ? message.id : bookingId
+  const booking = bookingId ?? (typeof message?.payload.negotiation_id === 'string' ? message.payload.negotiation_id : null)
   const path = booking ? `/api/agent-bookings/negotiations/${encodeURIComponent(booking)}` : null
   const [details, setDetails] = useState<Details>()
   const [retry, setRetry] = useState(0)
@@ -46,13 +46,13 @@ export function ProposalCard({ message, tap, onSent }: {
   }, [path, retry])
 
   const { negotiation, candidates = [] } = details ?? {}
-  const closed = booking ? negotiation && !['proposed', 'countered'].includes(negotiation.status)
-    : message.status !== 'pending'
+  const closed = booking ? negotiation && (!['proposed', 'countered'].includes(negotiation.status)
+    || (bookingId && !!negotiation.metadata?.pendingMove)) : message?.status !== 'pending'
   const slots = negotiation
     ? openSlots(negotiation.status, candidates).filter(c => !c.proposed_by_agent_id || c.proposed_by_agent_id !== negotiation.host_agent_id)
-    : platformSlots(message)
-  const duration = negotiation?.duration_minutes || Number(message.payload.durationMinutes)
-    || (slots[0] && (Date.parse(slots[0].end_time) - Date.parse(slots[0].start_time)) / 60000)
+    : message ? platformSlots(message) : []
+  const duration = negotiation?.duration_minutes || Number(message?.payload.durationMinutes)
+    || (slots[0] && (Date.parse(slots[0].end_time) - Date.parse(slots[0].start_time)) / 60000) || 30
   const manual = manualSlot(value, duration)
 
   const send = useCallback(async (choice: Decision) => {
@@ -61,7 +61,7 @@ export function ProposalCard({ message, tap, onSent }: {
     setBusy(true)
     setError('')
     try {
-      const req = proposalRequest(booking, message.id, slots, choice)
+      const req = proposalRequest(booking, id, slots, choice)
       const response = await apiJson<{ success: boolean; message?: string }>(req.path, {
         method: req.method, body: JSON.stringify(req.body),
       })
@@ -75,7 +75,7 @@ export function ProposalCard({ message, tap, onSent }: {
     } finally {
       setBusy(false)
     }
-  }, [booking, message.id, slots, onSent])
+  }, [booking, id, slots, onSent])
 
   const findTimes = useCallback(async () => {
     setError('')
@@ -83,27 +83,28 @@ export function ProposalCard({ message, tap, onSent }: {
     try {
       const { slots } = await postJson<{ slots: Slot[] }>(path
         ? `${path}/counter-suggest`
-        : `/api/agent-bookings/negotiations/${encodeURIComponent(message.id)}/counter-suggest?source=platform`, {})
+        : `/api/agent-bookings/negotiations/${encodeURIComponent(id)}/counter-suggest?source=platform`, {})
       setSuggestions(slots)
     } catch {
       setError('Couldn’t find other openings. Choose a time below.')
     } finally {
       setBusy(false)
     }
-  }, [path, message.id])
+  }, [path, id])
 
   useEffect(() => {
-    if (!tap || tap.id !== message.id || (booking && !details) || !consumeTap(tap)) return
+    if (!tap || tap.id !== id || !!tap.bookingOnly !== !!bookingId || (booking && !details) || !consumeTap(tap)) return
     if (closed || result || tap.action === 'open') return
     if (tap.action === 'suggest') { setEditing(true); void findTimes(); return }
     const choice = decisionForTap(tap, slots)
     if (choice) void send(choice)
     else setError('That time is no longer available. Review the proposal below.')
-  }, [tap, message.id, booking, details, closed, result, slots, send, findTimes])
+  }, [tap, id, booking, bookingId, details, closed, result, slots, send, findTimes])
 
   return <div className="agent-proposal" aria-live="polite">
+    {bookingId && <strong>{negotiation?.title || 'Meeting proposal'}</strong>}
     {['message', 'description', 'reason'].map(key => {
-      const text = message.payload[key]
+      const text = message?.payload[key]
       return typeof text === 'string' && text
         ? <p key={key} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{text}</p> : null
     })}

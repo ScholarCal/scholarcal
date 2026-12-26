@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import type { ContractAction } from '../../../lib/contracts/notificationActions'
 import { siteDocument } from '../../../lib/contracts/site'
 import { decodeOrder } from '../../../lib/contracts/quote'
 import { PrintDetails } from './PrintDetails'
@@ -57,7 +58,7 @@ export type Detail = {
   events: Array<{ revision: number; kind: string; body?: string; actor_user_id?: string; created_at: string }>
 }
 export type Write = (path: string, body: Record<string, unknown>) => Promise<void>
-export type ContractAction = 'accept' | 'decline' | 'modify'
+
 function counterTerms(t: Terms): Terms {
   return {
     ...t,

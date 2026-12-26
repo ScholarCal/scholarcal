@@ -1,8 +1,8 @@
 import { turn, type Detail, type Terms } from '../../../src/components/contracts/ContractDetail'
+import { validContractId } from '../../../lib/contracts/notificationActions'
 
 export const CONTRACT_TAP = 'scholarcal:contract-tap'
 type Tap = { peer?: string; id: string; revision: number; decision: 'accept' | 'decline' | null; modify?: boolean }
-const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 let pending: Tap | undefined
 export function holdContract(tap: Tap) {
   pending = tap
@@ -17,7 +17,7 @@ export function contractLink(url: string): Tap | null {
   try {
     const target = new URL(url)
     const id = target.pathname.slice(1)
-    return target.protocol === 'scholarcal:' && target.host === 'contracts' && uuid.test(id)
+    return target.protocol === 'scholarcal:' && target.host === 'contracts' && validContractId(id)
       ? { id, revision: 0, decision: null }
       : null
   } catch {
@@ -31,8 +31,7 @@ export function contractTap(action: string, data?: Record<string, unknown>): Tap
   if (
     !d ||
     !['task_contract', 'contract_draft', 'contract_update'].includes(String(d.kind)) ||
-    typeof d.contract_id !== 'string' ||
-    !uuid.test(d.contract_id)
+    !validContractId(d.contract_id)
   )
     return null
   const full = d.kind === 'task_contract' && d.whole_text === '1'

@@ -7,6 +7,7 @@ import {
   finishStoredSkill,
   loadScopedNegotiation,
   notifyInboundSkill,
+  proposedInterval,
   type StoredSkillRequest,
 } from './shared'
 import type { SkillHandlerContext } from './types'
@@ -89,7 +90,7 @@ export class RescheduleHandler extends StoredSkillHandler<RescheduleRequest> {
       entityId: negotiation.id,
       title: 'Agent reschedule request',
       body: `Review replacement times for “${negotiation.title}”.`,
-      payload: { kind: 'a2a_reschedule', negotiation_id: negotiation.id },
+      payload: { kind: 'a2a_reschedule', negotiation_id: negotiation.id, ...proposedInterval(candidates) },
     })
     return task
   }

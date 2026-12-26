@@ -1,7 +1,8 @@
 'use client'
 
 import { ContractNotificationActions } from '../contracts/ContractNotificationActions'
-
+import { RequestDecisionButtons, InvitationNoticeButtons } from './InvitationButtons'
+import { separateNotices } from '../../../lib/requests/notificationInvitation'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { ClashCard } from '../chat/ClashCard'
 import { ReminderContent } from './EventCountdown'
@@ -15,11 +16,13 @@ import {
   type InAppNotification,
 } from '@/lib/notifications/inApp'
 import { foregroundNotificationsMuted, getNotificationPreferences, setNotificationPreferences } from '@/lib/notifications/preferences'
-import { NOTIFICATIONS_CHANGED } from '../../../lib/requests/invitationActions'
+import { browserNotificationRequest, InvitationActions, NOTIFICATIONS_CHANGED } from '../../../lib/requests/invitationActions'
 import { inAppNotificationsFeed, pendingRequestsFeed, suggestionCountFeed } from '../../../lib/notifications/notificationFeeds'
 import type { PendingRequest } from '@/lib/requests/pendingRequests'
 import { usePushNotifications } from '@/hooks/usePushNotifications'
 import { toast } from '@/components/ui/use-toast'
+
+const invitationActions = new InvitationActions(browserNotificationRequest)
 
 type NotificationCounts = {
   negotiations: number
@@ -66,13 +69,7 @@ export function NotificationBell() {
     if (!snapshot.inApp || !snapshot.requests) return
 
     const pendingRequests = snapshot.requests
-    const actionableNegotiationIds = new Set(pendingRequests.flatMap((request) => (
-      'negotiationId' in request.acceptRef ? [request.acceptRef.negotiationId] : []
-    )))
-    const inAppNotifications = snapshot.inApp.filter((notification: InAppNotification) => {
-      const negotiationId = notification.payload?.negotiation_id
-      return typeof negotiationId !== 'string' || !actionableNegotiationIds.has(negotiationId)
-    })
+    const inAppNotifications = separateNotices(snapshot.inApp, pendingRequests)
     setInAppItems(inAppNotifications)
     setRequests(pendingRequests)
 
@@ -132,52 +129,12 @@ export function NotificationBell() {
     setCounts(prev => ({ ...prev, negotiations: Math.max(0, prev.negotiations - 1) }))
     setCounteringId(null)
     setCounterStart('')
-    window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED))
-    window.dispatchEvent(new Event('eventsUpdated'))
   }, [])
 
   const respondToRequest = useCallback(async (req: PendingRequest, decision: 'accept' | 'decline') => {
     setActingId(req.id)
     try {
-      let response: Response
-      if (req.kind === 'meeting' && 'negotiationId' in req.acceptRef) {
-        const candidateId = selectedCandidates[req.id] ?? req.acceptRef.candidateId
-        if (decision === 'accept' && !candidateId) throw new Error('This proposal has no available time to accept.')
-        response = await fetch(`/api/agent-bookings/negotiations/${req.acceptRef.negotiationId}/respond`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify(decision === 'accept'
-            ? { decision, candidateId }
-            : { decision }),
-        })
-      } else if (req.kind === 'meeting' && 'messageId' in req.acceptRef) {
-        response = await fetch('/api/agent/negotiate', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ messageId: req.acceptRef.messageId, decision }),
-        })
-      } else if ('calendarInvitationId' in req.acceptRef) {
-        response = await fetch(`/api/shared-calendar-invitations/${req.acceptRef.calendarInvitationId}/respond`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision }) })
-      } else if (req.kind === 'calendar_invite' && 'calendarId' in req.acceptRef) {
-        const path = decision === 'accept' ? 'accept' : 'decline'
-        response = await fetch(`/api/calendars/${req.acceptRef.calendarId}/${path}`, {
-          method: 'POST',
-          credentials: 'include',
-        })
-      } else if (req.kind === 'event_invite' && 'invitationId' in req.acceptRef) {
-        response = await fetch(`/api/calendar-invitations/${req.acceptRef.invitationId}/${decision}`, {
-          method: 'POST',
-          credentials: 'include',
-        })
-      } else {
-        throw new Error('This request can no longer be handled.')
-      }
-      const body = await response.json().catch(() => ({}))
-      if (!response.ok || body.success === false) {
-        throw new Error(body.error ?? body.message ?? 'The response could not be saved.')
-      }
+      await invitationActions.respond(req, decision, selectedCandidates[req.id])
       completeRequest(req)
       toast({
         title: decision === 'accept' ? 'Invitation accepted' : 'Invitation declined',
@@ -197,29 +154,9 @@ export function NotificationBell() {
   }, [completeRequest, selectedCandidates])
 
   const proposeTime = useCallback(async (req: PendingRequest) => {
-    if (!('negotiationId' in req.acceptRef)) return
-    if (!counterStart) {
-      toast({ title: 'Choose a proposed start time', variant: 'destructive' })
-      return
-    }
-    const start = new Date(counterStart)
-    if (Number.isNaN(start.getTime())) return
-    const end = new Date(start.getTime() + (req.durationMinutes ?? 30) * 60_000)
     setActingId(req.id)
     try {
-      const response = await fetch(`/api/agent-bookings/negotiations/${req.acceptRef.negotiationId}/respond`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          decision: 'counter',
-          start: start.toISOString(),
-          end: end.toISOString(),
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-        }),
-      })
-      const body = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(body.error ?? 'The proposed time could not be sent.')
+      await invitationActions.counter(req, counterStart)
       completeRequest(req)
       toast({ title: 'New time proposed', description: 'The other person can now review your time.' })
     } catch (error) {
@@ -409,26 +346,12 @@ export function NotificationBell() {
                     {counterError?.id === req.id && (
                       <p className="mt-2 text-[11px] text-destructive">{counterError.message}</p>
                     )}
-                    <div className="mt-2 flex gap-2">
-                      <Button
-                        size="sm"
-                        className="h-7 flex-1 text-xs"
-                        disabled={actingId === req.id}
-                        onClick={() => respondToRequest(req, 'accept')}
-                      >
-                        Accept
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7 flex-1 text-xs"
-                        disabled={actingId === req.id}
-                        onClick={() => respondToRequest(req, 'decline')}
-                      >
-                        Decline
-                      </Button>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <RequestDecisionButtons item={req} busy={actingId === req.id}
+                        onDecision={decision => void respondToRequest(req, decision)}
+                        onCounter={() => { setCounteringId(req.id); setCounterStart('') }} />
                     </div>
-                    {req.kind === 'meeting' && 'negotiationId' in req.acceptRef && (
+                    {req.kind === 'meeting' && (
                       counteringId === req.id ? (
                         <div className="mt-2 space-y-2 rounded-md bg-muted/50 p-2">
                           <label className="block text-xs font-medium" htmlFor={`counter-${req.id}`}>Propose a start time</label>
@@ -448,7 +371,7 @@ export function NotificationBell() {
                             </Button>
                           </div>
                         </div>
-                      ) : (
+                      ) : 'negotiationId' in req.acceptRef ? (
                         <Button
                           size="sm"
                           variant="ghost"
@@ -458,7 +381,7 @@ export function NotificationBell() {
                         >
                           Propose a different time
                         </Button>
-                      ))}
+                      ) : null)}
                     {req.kind === 'meeting' && 'negotiationId' in req.acceptRef && (
                       <Button
                         size="sm"
@@ -500,6 +423,7 @@ export function NotificationBell() {
                               onReschedule={() => window.location.assign(inAppNotificationHref(item.payload))} />
                           : <a className="grid gap-1 rounded-2xl text-sm" href={inAppNotificationHref(item.payload)}><ReminderContent item={item} /></a>}
                         <ContractNotificationActions payload={item.payload} onOpen={() => setOpen(false)} />
+                        <InvitationNoticeButtons payload={item.payload} onAnswered={() => void markAsRead(item.id)} />
                       </div>
                       <button
                         onClick={() => markAsRead(item.id)}

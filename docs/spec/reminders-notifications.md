@@ -16,6 +16,20 @@ The first reliability release supports:
 
 Email and SMS reminder delivery are deferred from this release. Experimental adapters MUST remain disabled unless a later specification adds their consent, entitlement, delivery, and failure requirements.
 
+### Invitation actions
+
+For `NTF-027`, long-press an iPhone push or open the web or iPhone bell. Each Lock Screen action requires unlock and opens the app. The signed-in recipient supplies the authority to respond. Opening a notification alone never answers it.
+
+| Incoming item | Available buttons | Behavior |
+| --- | --- | --- |
+| Contact request | Accept, Decline | Answer the incoming request by its stored ID. |
+| Event invitation | Accept, Decline, Reschedule | Use the invitation response routes. Reschedule opens the recipient's event preview. Only an organizer can start coordination. |
+| Organization event assignment | Accept, Decline, Reschedule | Accept sets `in_progress`. Decline sets `declined`. An old notification cannot change an answered or completed assignment. Reschedule opens the event. |
+| Meeting proposal or counter | Accept, Decline, Reschedule | Accept the selected offer. An untimed push opens the request on Accept, and the bell disables Accept until a time is available. Decline still works. Reschedule opens a time editor. |
+| Contract offer or counter | Accept, Decline, Modify | Follow [the contract review and signing rules](./agent-contracts.md). Modify only opens the current counter editor. |
+
+The existing approval, paired move and shared-calendar membership flows keep their own controls. Delivery settings still apply. Completed responses do not trigger new invitation actions.
+
 ## 2. Data model
 
 ### 2.1 Reminder rule

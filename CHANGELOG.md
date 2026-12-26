@@ -5,6 +5,7 @@ All notable changes to ScholarCal will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [2.9.0] — Unreleased
+- Answer contact requests, meeting proposals, event invitations and contract offers from the notification bell or a long press on iPhone. Reschedule opens the meeting editor or event details. Modify opens the contract counter editor. The new iPhone controls require build 29 (NTF-027).
 - Right-click the desktop robot to opt in to automatic pickup of accepted contracts on this computer. Start now or choose a calendar block when accepting. Requires the pending contract schedule migration (TCT-026 through TCT-033).
 - Calendar feeds accept Apple Calendar's `webcal://` share links instead of failing with ICAL_URL_NOT_ALLOWED, and feed events keep their own timezone, so a 2 PM Eastern iCloud event no longer shows at 9 AM (ICS-001, ICS-002).
 - The privacy policy lists MetaMask (ConsenSys) as a third-party service for MetaMask sign-in without the browser extension, with the MetaMask Connect copyright notice (WAL-003).

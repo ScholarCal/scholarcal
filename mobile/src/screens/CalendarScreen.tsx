@@ -3,6 +3,7 @@ import { RobotStudio } from '../../../src/components/robot/RobotStudio'
 import { CalendarPlus, ChevronLeft, ChevronRight, LoaderCircle, Search } from 'lucide-react'
 import type { CalendarEvent, CalendarView } from '../types'
 import { apiJson } from '../lib/api'
+import { loadAssignedEvent } from '../../../lib/requests/notificationInvitation'
 import { filterVisibleEvents, readHiddenCalendarIds, subscribeToHiddenCalendarIds } from '../lib/sharedCalendars'
 import { endOfView, startOfView, moveAnchor, viewTitle } from '../lib/dates'
 import { addMonths, monthKey } from '../../../lib/monthScroll'
@@ -40,7 +41,7 @@ function dayTimeLabel(event: CalendarEvent, day: Date) {
   return new Date(event.start_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
-export function CalendarScreen({ notifications, targetId, onAskAssistant, agendaRequest }: { notifications: ReactNode; targetId?: string; onAskAssistant?: () => void; agendaRequest?: object }) {
+export function CalendarScreen({ notifications, targetId, assignedEvent, onAskAssistant, agendaRequest }: { notifications: ReactNode; targetId?: string; assignedEvent?: boolean; onAskAssistant?: () => void; agendaRequest?: object }) {
   const online = useOnlineStatus()
   const { user } = useMobileAuth()
   const cacheKey = scopedCacheKey(user?.id ?? 'anonymous', 'events')
@@ -129,7 +130,15 @@ export function CalendarScreen({ notifications, targetId, onAskAssistant, agenda
     if (!targetId) return
     const target = events.find((event) => event.id === targetId)
     if (target) setEditorEvent(target)
-  }, [targetId, events])
+    else if (assignedEvent) {
+      let active = true
+      void loadAssignedEvent(apiJson, targetId).then(event => {
+        if (active) setEditorEvent({ ...event, provider: 'local', is_read_only: true, status: 'confirmed',
+          color: null, location: null, description: null })
+      }).catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'Unable to open this event.') })
+      return () => { active = false }
+    }
+  }, [targetId, assignedEvent, events])
 
   const chooseDay = useCallback((date: Date) => {
     setAnchor(date)

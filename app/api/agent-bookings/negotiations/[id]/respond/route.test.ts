@@ -428,6 +428,11 @@ describe('POST /api/agent-bookings/negotiations/[id]/respond', () => {
       row.negotiation_id === 'neg-organizer' && row.start_time === '2026-10-02T16:00:00.000Z'
     ))
     expect(mirroredCounter).toBeTruthy()
+    const notice = db.tables.notification_queue.find(row => row.entity_id === 'neg-organizer')
+    expect(notice?.payload).toMatchObject({
+      kind: 'a2a_scheduling_update', negotiation_id: 'neg-organizer', decision: 'counter',
+      proposal_start: '2026-10-02T16:00:00.000Z', proposal_end: '2026-10-02T16:30:00.000Z',
+    })
   })
 
   it('rejects a decision on a negotiation already finalized', async () => {

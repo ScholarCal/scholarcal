@@ -1,7 +1,11 @@
-import type { NotificationRequest } from './invitationActions'
+import { announceResponse, type NotificationRequest } from './invitationActions'
+import type { InAppNotification } from '../notifications/inApp'
+import type { PendingRequest } from './pendingRequests'
 
-type Invitation = { kind: 'contact' | 'event' | 'assignment'; id: string; eventId?: string }
+export type Invitation = { kind: 'contact' | 'event'; id: string }
+  | { kind: 'assignment'; id: string; eventId: string }
 type Answer = 'accept' | 'decline'
+export type InvitationTap = { invitation: Invitation; action: Answer | 'reschedule' }
 const validId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)
 
 export function notificationInvitation(payload?: Record<string, unknown> | null): Invitation | null {
@@ -20,14 +24,28 @@ export function notificationInvitation(payload?: Record<string, unknown> | null)
   return null
 }
 
-export function invitationTap(actionId: string | undefined, payload?: Record<string, unknown>) {
+export function invitationTap(actionId: string | undefined, payload?: Record<string, unknown>): InvitationTap | null {
   const invitation = notificationInvitation(payload)
   if (!invitation) return null
   const prefix = invitation.kind === 'contact' ? 'CONTACT_' : 'EVENT_'
-  const action = actionId === prefix + 'ACCEPT' ? 'accept' as const
-    : actionId === prefix + 'DECLINE' ? 'decline' as const
-    : invitation.kind !== 'contact' && actionId === 'EVENT_RESCHEDULE' ? 'reschedule' as const : null
+  const action = actionId === prefix + 'ACCEPT' ? 'accept'
+    : actionId === prefix + 'DECLINE' ? 'decline'
+    : invitation.kind !== 'contact' && actionId === 'EVENT_RESCHEDULE' ? 'reschedule' : null
   return action && { invitation, action }
+}
+
+/** One actionable card per open request. Keep unrelated updates and receipts
+ * visible even when they refer to the same conversation. */
+export function separateNotices(notices: InAppNotification[], requests: PendingRequest[]) {
+  const active = new Set(requests.flatMap(item => [item.id,
+    ...('negotiationId' in item.acceptRef ? [item.acceptRef.negotiationId] : [])]))
+  return notices.filter(({ payload }) => {
+    if (!payload || (payload.decision != null && payload.decision !== 'counter')) return true
+    if (!['calendar_invitation', 'calendar_invitation_received', 'meeting_request', 'a2a_meeting_proposal',
+      'a2a_scheduling_update', 'a2a_reschedule'].includes(String(payload.kind))) return true
+    return ![payload.invitation_id, payload.agent_message_id, payload.negotiation_id]
+      .some(id => typeof id === 'string' && active.has(id))
+  })
 }
 
 export async function answerNotification(request: NotificationRequest, invitation: Invitation, decision: Answer) {
@@ -38,7 +56,19 @@ export async function answerNotification(request: NotificationRequest, invitatio
   const result = await request<{ success?: boolean; error?: string }>(path, {
     method: kind === 'assignment' ? 'PATCH' : 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(kind === 'assignment' ? { id, status: decision === 'accept' ? 'in_progress' : 'declined' } : {}),
+    body: JSON.stringify(kind === 'assignment'
+      ? { id, status: decision === 'accept' ? 'in_progress' : 'declined', from_invitation: true } : {}),
   })
   if (result.success === false) throw new Error(result.error ?? 'Could not save your response.')
+  announceResponse()
+}
+
+type AssignedEvent = { id: string; title: string | null; start_time: string; end_time: string; all_day: boolean }
+
+export async function loadAssignedEvent(request: NotificationRequest, eventId: string) {
+  const { data } = await request<{ data: { event?: AssignedEvent } }>(
+    `/api/events/${encodeURIComponent(eventId)}/assignments`,
+  )
+  if (data.event?.id !== eventId) throw new Error('This assignment is no longer available.')
+  return { ...data.event, title: data.event.title || 'Assigned event' }
 }

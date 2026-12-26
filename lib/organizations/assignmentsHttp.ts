@@ -40,6 +40,7 @@ export const workBodySchema = z.object({
 export const myStatusBodySchema = z.object({
   id: uuid,
   status: z.enum(ASSIGNEE_SETTABLE_STATUSES),
+  from_invitation: z.boolean().optional(),
 }).strict()
 
 export type HandlerPrincipal = { db: OrgDb; userId: string }
@@ -152,7 +153,8 @@ export async function handleSetMyAssignmentStatus(principal: HandlerPrincipal, r
     return NextResponse.json({ error: 'Validation failed', code: 'VALIDATION_FAILED', details: parsed.error.flatten() }, { status: 400 })
   }
   try {
-    const row = await new EventAssignmentService(principal.db).setMyStatus(principal.userId, parsed.data.id, parsed.data.status)
+    const { id, status, from_invitation } = parsed.data
+    const row = await new EventAssignmentService(principal.db).setMyStatus(principal.userId, id, status, from_invitation)
     return NextResponse.json({ success: true, data: row })
   } catch (error) {
     return errorResponse(error, '[organizations.assignments.status]', principal.userId)
