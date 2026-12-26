@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ContractNotificationActions } from './ContractNotificationActions'
 import { ModalSheet } from './ModalSheet'
 import { createPortal } from 'react-dom'
 import { Bell, X } from 'lucide-react'
@@ -61,7 +62,9 @@ export function NotificationCenter({ onOpen }: { onOpen: (target: DeepLinkTarget
       {error && <p role="alert" className="notice error">{error} <button onClick={() => void refresh()}>Retry</button></p>}
       <InvitationInbox request={apiJson} identity={user?.id ?? null} />
       {count === 0 && !error && <p>All caught up.</p>}
-      {items.map(item => <article key={item.id} className="invitation-card"><ReminderContent item={item} /><small>{new Date(item.sent_at ?? item.scheduled_for).toLocaleString()}</small><div className="invitation-actions"><button type="button" onClick={() => { const contract=contractTap('tap',item.payload ?? {}); if(contract){setOpen(false);holdContract(contract);return} const target=deepLinkFromPushData(item.payload ?? {}); if (target) { setOpen(false); onOpen(target) } }}>Open</button><button type="button" onClick={() => void read(item)}>Mark read</button></div></article>)}
+      {items.map(item => <article key={item.id} className="invitation-card"><ReminderContent item={item} /><small>{new Date(item.sent_at ?? item.scheduled_for).toLocaleString()}</small>
+        <ContractNotificationActions payload={item.payload} onOpen={() => setOpen(false)} />
+        <div className="invitation-actions"><button type="button" onClick={() => { const contract=contractTap('tap',item.payload ?? {}); if(contract){setOpen(false);holdContract(contract);return} const target=deepLinkFromPushData(item.payload ?? {}); if (target) { setOpen(false); onOpen(target) } }}>Open</button><button type="button" onClick={() => void read(item)}>Mark read</button></div></article>)}
     </ModalSheet>, document.body)}
   </>
 }

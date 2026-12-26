@@ -1,7 +1,7 @@
 import { turn, type Detail, type Terms } from '../../../src/components/contracts/ContractDetail'
 
 export const CONTRACT_TAP = 'scholarcal:contract-tap'
-type Tap = { peer?: string; id: string; revision: number; decision: 'accept' | 'decline' | null }
+type Tap = { peer?: string; id: string; revision: number; decision: 'accept' | 'decline' | null; modify?: boolean }
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 let pending: Tap | undefined
 export function holdContract(tap: Tap) {
@@ -40,6 +40,8 @@ export function contractTap(action: string, data?: Record<string, unknown>): Tap
     id: d.contract_id,
     peer: typeof d.peer_name === 'string' ? d.peer_name.slice(0,60) : undefined,
     revision: Number(d.revision),
+    // Even a truncated offer can open the editor. Only the server supplies terms.
+    modify: d.kind === 'task_contract' && action === 'CONTRACT_MODIFY',
     decision:
       full && action === 'CONTRACT_ACCEPT'
         ? 'accept'

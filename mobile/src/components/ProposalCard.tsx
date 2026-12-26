@@ -94,7 +94,7 @@ export function ProposalCard({ message, tap, onSent }: {
 
   useEffect(() => {
     if (!tap || tap.id !== message.id || (booking && !details) || !consumeTap(tap)) return
-    if (closed || result) return
+    if (closed || result || tap.action === 'open') return
     if (tap.action === 'suggest') { setEditing(true); void findTimes(); return }
     const choice = decisionForTap(tap, slots)
     if (choice) void send(choice)

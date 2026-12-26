@@ -3,17 +3,20 @@ import type { AgentNotification } from '../types'
 export type Slot = { start_time: string; end_time: string; timezone: string }
 export type Candidate = Omit<Slot, 'timezone'> & { id: string; status: string; rank: number; proposed_by_agent_id?: string }
 export type Decision = { decision: 'accept'; candidateId: string } | { decision: 'decline' } | { decision: 'counter'; slot: Slot }
-export type ProposalTap = { id: string; action: 'accept' | 'decline' | 'suggest'; start: string; end: string }
+export type ProposalTap = { id: string; action: 'accept' | 'decline' | 'suggest' | 'open'; start?: string; end?: string }
 
 export function proposalTap(actionId: string | undefined, payload?: Record<string, unknown>): ProposalTap | null {
   const data = payload?.data && typeof payload.data === 'object' ? payload.data as Record<string, unknown> : payload
   if (data?.kind !== 'a2a_meeting_proposal' && data?.kind !== 'a2a_scheduling_update') return null
   const { agent_message_id: id, proposal_start: start, proposal_end: end } = data
-  if (typeof id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)
-    || typeof start !== 'string' || typeof end !== 'string' || !(Date.parse(end) > Date.parse(start))) return null
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) return null
   const action = actionId === 'MEETING_ACCEPT' ? 'accept' : actionId === 'MEETING_DECLINE' ? 'decline'
     : (actionId === 'MEETING_RESCHEDULE' || actionId === 'MEETING_SUGGEST') ? 'suggest' : null
-  return action ? { id, action, start, end } : null
+  if (!action) return null
+  if (typeof start !== 'string' || typeof end !== 'string' || !(Date.parse(end) > Date.parse(start))) {
+    return { id, action: action === 'accept' ? 'open' : action }
+  }
+  return { id, action, start, end }
 }
 
 // A focus refresh, StrictMode or returning to Contacts cannot replay a button.
@@ -26,8 +29,10 @@ export function consumeTap(tap: ProposalTap) {
 
 export function decisionForTap(tap: ProposalTap, candidates: Candidate[]): Decision | null {
   if (tap.action === 'decline') return { decision: 'decline' }
-  const candidate = candidates.find(c => Date.parse(c.start_time) === Date.parse(tap.start)
-    && Date.parse(c.end_time) === Date.parse(tap.end))
+  const { start, end } = tap
+  if (!start || !end) return null
+  const candidate = candidates.find(c => Date.parse(c.start_time) === Date.parse(start)
+    && Date.parse(c.end_time) === Date.parse(end))
   return tap.action === 'accept' && candidate ? { decision: 'accept', candidateId: candidate.id } : null
 }
 

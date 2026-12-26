@@ -54,6 +54,8 @@ export type ContactNotification = {
    */
   excludeChannels?: NotificationChannel[]
   source?: 'platform_agent' | 'external_a2a'
+  /** Distinguish completed updates from counters that lack a usable time. */
+  decision?: 'accept' | 'decline' | 'cancel' | 'counter'
   proposal?: {
     title?: string
     times: readonly { start: string; end: string }[]
@@ -167,11 +169,13 @@ export function buildPushPayload(notification: ContactNotification): {
   const common = {
     kind: type,
     ...(notification.source ? { source: notification.source } : {}),
+    ...(notification.decision ? { decision: notification.decision } : {}),
   }
 
   const counter = type === 'a2a_scheduling_update'
   if ((type === 'a2a_meeting_proposal' || counter) && notification.proposal) {
-    const times = notification.proposal.times.filter(slot => slot && Date.parse(slot.end) > Date.parse(slot.start))
+    const times = notification.proposal.times.filter(slot => typeof slot?.start === 'string'
+      && typeof slot.end === 'string' && Date.parse(slot.end) > Date.parse(slot.start))
     const first = times[0]
     if (first) {
       const when = proposalRange(new Date(first.start), new Date(first.end), notification.recipient?.timezone)
@@ -322,7 +326,9 @@ export async function enqueueContactNotification(
     channel,
     title: (channel === 'push' ? push : other).title,
     body: (channel === 'push' ? push : other).body,
-    payload: (channel === 'push' ? push : other).data,
+    // The bell needs the same interval as the lock screen, without its
+    // hold/swipe instructions. Keep email and SMS on the original projection.
+    payload: (channel === 'push' || channel === 'in_app' ? push : other).data,
     scheduled_for: now,
     status: 'pending',
     idempotency_key: `${idempotencyKey}:${channel}`,

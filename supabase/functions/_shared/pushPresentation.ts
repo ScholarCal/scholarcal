@@ -100,9 +100,29 @@ export function reminderPushText(payload: { title: string; body: string; data?: 
   return { title: withEventEmoji(payload.title, eventEmoji({ title: eventTitle, description, type })), body: payload.body }
 }
 
+function invitationCategory(data: PushAlert['data']) {
+  switch (data?.kind) {
+    case 'contact_request':
+    case 'contact_request_received':
+      return 'SCHOLARCAL_CONTACT_REQUEST'
+    case 'calendar_invitation':
+    case 'calendar_invitation_received':
+    case 'event_assignment':
+      return 'SCHOLARCAL_EVENT_INVITATION'
+    case 'meeting_request':
+    case 'a2a_meeting_proposal':
+    case 'a2a_reschedule':
+    case 'a2a_scheduling_update':
+      // A missing time means review before accepting. Terminal replies and
+      // paired moves aren't new invitations, even when they share the kind.
+      if (!data.moveId && (data.decision == null || data.decision === 'counter')) return 'SCHOLARCAL_PROPOSAL'
+  }
+}
+
 export function applePushPayload(payload: PushAlert, now = Date.now()) {
   const { data } = payload
   const presentation = pushPresentation(data, now)
+  const invitation = invitationCategory(data)
   // NTF-016: timed event reminders and the iOS test notification (NTF-012) get
   // the expandable countdown category.
   const showsCountdown = reminderStartsAt(data) !== null || (
@@ -120,8 +140,7 @@ export function applePushPayload(payload: PushAlert, now = Date.now()) {
       ...(data?.kind === 'task_contract' ? { category: 'SCHOLARCAL_CONTRACT' } : {}),
       // DEV-036: the iPhone app registers this category with Approve and Decline buttons.
       ...(data?.kind === 'agent_approval' ? { category: 'SCHOLARCAL_APPROVAL' } : {}),
-      ...((data?.kind === 'a2a_meeting_proposal' || data?.kind === 'a2a_scheduling_update')
-        && data.proposal_start && data.proposal_end ? { category: 'SCHOLARCAL_PROPOSAL' } : {}),
+      ...(invitation ? { category: invitation } : {}),
     },
     data: data ?? {},
   }

@@ -1,5 +1,7 @@
 'use client'
 
+import { ContractNotificationActions } from '../contracts/ContractNotificationActions'
+
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { ClashCard } from '../chat/ClashCard'
 import { ReminderContent } from './EventCountdown'
@@ -497,6 +499,7 @@ export function NotificationBell() {
                           ? <ClashCard description={item.body} onConfirm={() => void markAsRead(item.id)}
                               onReschedule={() => window.location.assign(inAppNotificationHref(item.payload))} />
                           : <a className="grid gap-1 rounded-2xl text-sm" href={inAppNotificationHref(item.payload)}><ReminderContent item={item} /></a>}
+                        <ContractNotificationActions payload={item.payload} onOpen={() => setOpen(false)} />
                       </div>
                       <button
                         onClick={() => markAsRead(item.id)}

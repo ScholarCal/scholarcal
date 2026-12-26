@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp, Box, FileSignature, Globe, UserCheck } from 'lucide-react'
+import type { ContractAction } from './ContractDetail'
 
 export type ContractRow = {
   id: string
@@ -12,7 +13,7 @@ export type ContractRow = {
   peer: string
   sent: boolean
 }
-export type ContractView = { id?: string; panel?: 'website' | 'print' | 'permissions' }
+export type ContractView = { id?: string; panel?: 'website' | 'print' | 'permissions'; action?: ContractAction }
 export type ContractNav = {
   contracts: ContractRow[]
   status: 'loading' | 'ready' | 'failed'

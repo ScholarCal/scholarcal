@@ -18,7 +18,12 @@ describe('NTF-025 notification actions', () => {
     expect(proposalTap('tap', data)).toBeNull()
     expect(proposalTap('MEETING_ACCEPT', { ...data, kind: 'agent_approval' })).toBeNull()
     expect(proposalTap('MEETING_ACCEPT', { ...data, agent_message_id: '../' })).toBeNull()
-    expect(proposalTap('MEETING_ACCEPT', { ...data, proposal_end: undefined })).toBeNull()
+    const untimed = { ...data, proposal_end: undefined }
+    const open = proposalTap('MEETING_ACCEPT', untimed)!
+    expect(open).toEqual({ id, action: 'open' })
+    expect(decisionForTap(open, [first])).toBeNull()
+    expect(proposalTap('MEETING_RESCHEDULE', untimed)?.action).toBe('suggest')
+    expect(decisionForTap(proposalTap('MEETING_DECLINE', untimed)!, [])).toEqual({ decision: 'decline' })
     expect(decisionForTap(proposalTap('MEETING_DECLINE', { ...data, kind: 'a2a_scheduling_update' })!, [])).toEqual({ decision: 'decline' })
     const suggest = proposalTap('MEETING_RESCHEDULE', data)!
     expect(suggest.action).toBe('suggest')

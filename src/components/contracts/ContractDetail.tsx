@@ -57,6 +57,15 @@ export type Detail = {
   events: Array<{ revision: number; kind: string; body?: string; actor_user_id?: string; created_at: string }>
 }
 export type Write = (path: string, body: Record<string, unknown>) => Promise<void>
+export type ContractAction = 'accept' | 'decline' | 'modify'
+function counterTerms(t: Terms): Terms {
+  return {
+    ...t,
+    limits: { ...t.limits },
+    reply: null,
+    expiry: new Date(Date.now() + 72 * 3600000).toISOString(),
+  }
+}
 const names = {
   no_spending: 'No spending',
   no_sending_mail: 'No sending mail',
@@ -83,20 +92,24 @@ export function ContractDetail({
   write,
   busy,
   loadSchedule,
+  initialAction,
 }: {
   c: Detail
   user: string
   write: Write
   busy: boolean
   loadSchedule?: (path: string) => Promise<ScheduleOptions>
+  initialAction?: ContractAction
 }) {
   const current = c.versions[c.current_version - 1],
     t = current.terms,
     previous = c.versions[c.current_version - 2]?.terms
-  const [edit, setEdit] = useState<Terms | null>(null)
+  const action = turn(c, user)
+  const [edit, setEdit] = useState<Terms | null>(() =>
+    initialAction === 'modify' && action === 'answer' ? counterTerms(t) : null
+  )
   const [mode, setMode] = useState<'cancel' | 'question' | 'quote' | 'schedule' | null>(null)
   const [note, setNote] = useState('')
-  const action = turn(c, user)
   const recipient = user === c.recipient_user_id
   const print = decodeOrder(t.deliverable)
   const quotable = !!print && action === 'answer' && recipient
@@ -338,25 +351,17 @@ export function ContractDetail({
                 <p>Choose when to queue work for a computer with automatic pickup turned on.</p>
               )}
               <button
+                autoFocus={initialAction === 'accept'}
                 className={quotable && !print?.quote ? undefined : 'primary'}
                 onClick={() => post('answer', { action: 'accept' })}
               >
                 {recipient ? 'Accept · Start now' : 'Accept'}
               </button>
               {recipient && <button onClick={() => setMode('schedule')}>Schedule</button>}
-              <button onClick={() => post('answer', { action: 'decline' })}>Decline</button>
-              <button
-                onClick={() =>
-                  setEdit({
-                    ...t,
-                    limits: { ...t.limits },
-                    reply: null,
-                    expiry: new Date(Date.now() + 72 * 3600000).toISOString(),
-                  })
-                }
-              >
-                Modify
+              <button autoFocus={initialAction === 'decline'} onClick={() => post('answer', { action: 'decline' })}>
+                Decline
               </button>
+              <button onClick={() => setEdit(counterTerms(t))}>Modify</button>
             </>
           )}
           {recipient && c.state === 'accepted' && (

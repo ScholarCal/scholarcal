@@ -24,8 +24,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                                                    options: [.authenticationRequired, .foreground])
         let declineContract = UNNotificationAction(identifier: "CONTRACT_DECLINE", title: "Decline",
                                                     options: [.authenticationRequired, .foreground, .destructive])
+        let modifyContract = UNNotificationAction(identifier: "CONTRACT_MODIFY", title: "Modify",
+                                                  options: [.authenticationRequired, .foreground])
         let contract = UNNotificationCategory(identifier: "SCHOLARCAL_CONTRACT",
-                                              actions: [acceptContract, declineContract],
+                                              actions: [acceptContract, declineContract, modifyContract],
                                               intentIdentifiers: [], options: [])
         let acceptMeeting = UNNotificationAction(identifier: "MEETING_ACCEPT", title: "Accept",
                                                  options: [.authenticationRequired, .foreground])
@@ -36,12 +38,30 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         let proposal = UNNotificationCategory(identifier: "SCHOLARCAL_PROPOSAL",
                                              actions: [acceptMeeting, declineMeeting, suggest],
                                              intentIdentifiers: [], options: [])
+        let acceptEvent = UNNotificationAction(identifier: "EVENT_ACCEPT", title: "Accept",
+                                               options: [.authenticationRequired, .foreground])
+        let declineEvent = UNNotificationAction(identifier: "EVENT_DECLINE", title: "Decline",
+                                                options: [.authenticationRequired, .foreground, .destructive])
+        let rescheduleEvent = UNNotificationAction(identifier: "EVENT_RESCHEDULE", title: "Reschedule",
+                                                   options: [.authenticationRequired, .foreground])
+        let eventInvitation = UNNotificationCategory(identifier: "SCHOLARCAL_EVENT_INVITATION",
+                                                     actions: [acceptEvent, declineEvent, rescheduleEvent],
+                                                     intentIdentifiers: [], options: [])
+        let acceptContact = UNNotificationAction(identifier: "CONTACT_ACCEPT", title: "Accept",
+                                                 options: [.authenticationRequired, .foreground])
+        let declineContact = UNNotificationAction(identifier: "CONTACT_DECLINE", title: "Decline",
+                                                  options: [.authenticationRequired, .foreground, .destructive])
+        let contactRequest = UNNotificationCategory(identifier: "SCHOLARCAL_CONTACT_REQUEST",
+                                                    actions: [acceptContact, declineContact],
+                                                    intentIdentifiers: [], options: [])
         center.getNotificationCategories { categories in
             var updated = categories
             updated.update(with: reminder)
             updated.update(with: approval)
             updated.update(with: contract)
             updated.update(with: proposal)
+            updated.update(with: eventInvitation)
+            updated.update(with: contactRequest)
             center.setNotificationCategories(updated)
         }
         return true
