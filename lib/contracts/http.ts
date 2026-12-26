@@ -1,4 +1,6 @@
 import { signedRequestParts, DEVICE_AUTH_SCHEME } from '@/lib/devices/registry'
+import { eligibility } from './settlement/links'
+import { config, rewardMatches } from './settlement/config'
 import { z } from 'zod'
 import { authenticateRequest } from '@/lib/auth/requestAuth'
 import { requireScope, validateApiKeyFromHeader } from '@/lib/auth/apiKey'
@@ -120,7 +122,10 @@ export function route(action: Route, api = false) {
         }
         if (!api && ['offered', 'countered'].includes(contract.state)) {
           const devices = await registry.list(contract.recipient_user_id, new Date())
-          return result({ ...contract, recipient_has_machine: devices.length > 0 })
+          const reward = contract.versions[contract.current_version - 1].terms.reward
+          const settlement = reward && await eligibility(db, contract.sender_user_id, contract.recipient_user_id,
+            contract.contract_request_id, reward)
+          return result({ ...contract, recipient_has_machine: devices.length > 0, settlement })
         }
         return result(contract)
       }
@@ -199,6 +204,8 @@ export function route(action: Route, api = false) {
       if (action === 'send' && (api || !raw.draft_id)) {
         const input = api ? draft.parse(raw) : send.parse(raw)
         const terms = normalize(input.terms, Date.now())
+        if (terms.reward && (api || !rewardMatches(terms.reward, requestId, config(user, input.recipient_user_id))))
+          throw new ContractError('TESTNET_UNAVAILABLE', 403)
         const hash = termsHash(terms)
         const bytes = signingBytes(requestId, user, input.recipient_user_id, 1, hash)
         const common = {
@@ -241,6 +248,15 @@ export function route(action: Route, api = false) {
           : publish.parse(raw)
       const contract = await rpc<Snapshot>('contract_read', { p_id: 'draft_id' in cmd ? cmd.draft_id : id })
       const change = transition(contract, user, cmd, Date.now())
+      const reward = (change.terms ?? contract.versions[contract.current_version - 1].terms).reward
+      if (reward && ['offer', 'counter', 'accept'].includes(change.kind)) {
+        const { sender_user_id, recipient_user_id, contract_request_id } = contract
+        if (!rewardMatches(reward, contract_request_id, config(sender_user_id, recipient_user_id)))
+          throw new ContractError('TESTNET_UNAVAILABLE', 403)
+        if (change.kind === 'accept' &&
+          await eligibility(db, sender_user_id, recipient_user_id, contract_request_id, reward) !== 'ready')
+          throw new ContractError('LINKED_WALLETS_REQUIRED', 403)
+      }
       const proof = ['offer', 'counter', 'accept'].includes(change.kind)
         ? await sign(
             signingBytes(

@@ -29,6 +29,8 @@ const data = { contract_id: a, kind: 'task_contract', revision: '3', whole_text:
 it('TCT-008/009 only acts on a full current push, never a link, partial offer or counter for someone else', () => {
   const tap = contractTap('CONTRACT_ACCEPT', { data })!
   expect(immediateAnswer(tap, c, b)).toBe('accept')
+  const reward = { amount: '2000000', chain_id: 84532 as const, request_id: b, board: 'board', token: 'token' }
+  expect(immediateAnswer(tap, { ...c, versions: [{ ...c.versions[0], terms: { ...terms, reward } }] }, b)).toBeNull()
   expect(immediateAnswer(tap, c, a)).toBeNull()
   expect(immediateAnswer(tap, { ...c, revision: 4 }, b)).toBeNull()
   expect(

@@ -78,6 +78,7 @@ jobs:
             supabase/tests/note_sharing.sql \
             supabase/tests/assistant_chat_sessions.sql \
             supabase/tests/task_contracts.sql \
+            supabase/tests/contract_escrows.sql \
             supabase/tests/contract_iphone.sql \
             supabase/tests/print_profiles.sql \
             supabase/tests/blog_posts.sql

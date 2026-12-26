@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { generateClawKeypair, verifyBytes } from '@/lib/claw/keys'
 import { signDraft } from '@/companion/contract-terms'
 import { signingBytes } from '@/lib/contracts/terms'
@@ -11,15 +11,16 @@ import { GET as list, POST as send } from '../public/v1/contracts/route'
 import { GET as get } from '../public/v1/contracts/[id]/route'
 import { POST as report } from '../public/v1/contracts/[id]/report/route'
 
-const { rpc, session, key, device, authenticate, machines } = vi.hoisted(() => ({
+const { rpc, session, key, device, authenticate, machines, from } = vi.hoisted(() => ({
   rpc: vi.fn(),
   session: vi.fn(),
   key: vi.fn(),
   device: vi.fn(),
   authenticate: vi.fn(),
   machines: vi.fn(),
+  from: vi.fn(),
 }))
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc }) }))
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ rpc, from }) }))
 vi.mock('@/lib/auth/requestAuth', () => ({ authenticateRequest: session }))
 vi.mock('@/lib/auth/apiKey', () => ({
   validateApiKeyFromHeader: key,
@@ -77,6 +78,43 @@ beforeEach(() => {
       }
     return { data: { id } }
   })
+})
+
+afterEach(() => vi.unstubAllEnvs())
+
+it('TCT-026/027 keeps credits separate, binds the deployment and requires links before owner acceptance', async () => {
+  const token = '0x' + '1'.repeat(40), board = '0x' + '2'.repeat(40)
+  const reward = { amount: '2000000', token, board, chain_id: 84532, request_id: a }
+  const input = { ...offer, terms: { ...offer.terms, reward } }
+  vi.stubEnv('BASE_SEPOLIA_RPC_URL', 'https://private.invalid/secret')
+  vi.stubEnv('CONTRACTS_TESTNET_USER_IDS', [a, b].join(','))
+  vi.stubEnv('JOBBOARD_ADDRESS', board)
+  vi.stubEnv('ESCROW_TOKEN_ADDRESS', token)
+  vi.stubEnv('CONTRACTS_TESTNET_SETTLEMENT', 'false')
+  expect((await POST(request(input))).status).toBe(403)
+  vi.stubEnv('CONTRACTS_TESTNET_SETTLEMENT', 'true')
+  expect((await send(request(signDraft(input, pair, a)))).status).toBe(403)
+  expect((await POST(request({ ...input, contract_request_id: b }))).status).toBe(403)
+  expect((await POST(request(input))).status).toBe(200)
+  const { p_cmd } = rpc.mock.calls.at(-1)![1]
+  expect(p_cmd.terms).toMatchObject({ reward, reward_credits: null })
+  const proposed = { ...snapshot, versions: [{ author_user_id: a, terms: p_cmd.terms, terms_hash: p_cmd.terms_hash }] }
+  const original = rpc.getMockImplementation()!
+  rpc.mockImplementation((name, args) => name === 'contract_read' && args.p_id ? { data: proposed } : original(name, args))
+  session.mockResolvedValue({ user: { id: b }, authMode: 'bearer' })
+  const accounts = [{ user_id: a, wallet_address: '0x' + '3'.repeat(40) }]
+  const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: () => ({ data: accounts }) }
+  from.mockReturnValue(query)
+  const body = { contract_request_id: b, action: 'accept', revision: 1 }
+  expect((await (await detail(request(), ctx)).json()).settlement).toBe('wallets_required')
+  expect((await answer(request(body), ctx)).status).toBe(403)
+  accounts.push({ user_id: b, wallet_address: '0x' + '4'.repeat(40) })
+  const ready = await (await detail(request(), ctx)).json()
+  expect(ready.settlement).toBe('ready')
+  expect(JSON.stringify(ready)).not.toContain(accounts[0].wallet_address)
+  expect(query.eq).toHaveBeenCalledWith('chain', 'ethereum')
+  expect((await answer(request(body), ctx)).status).toBe(200)
+  expect(rpc.mock.calls.at(-1)![1].p_cmd.terms_hash).toBe(p_cmd.terms_hash)
 })
 
 it('TCT-001/005/020 derives the owner, signs on the server and never checks a plan', async () => {

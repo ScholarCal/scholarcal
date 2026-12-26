@@ -324,16 +324,16 @@ A deliver body of at most 4000 characters begins with `SCHOLARCAL-SITE-V1` and L
 
 ## 13. Base Sepolia test rewards
 
-**Planned, off by default.** This is a two-owner rehearsal of the billing draft's
+**Prototype in source, off by default.** This is a two-owner rehearsal of the billing draft's
 W3P-009, W3P-014 (E2) and W3P-015. Contracts v2 and contract pieces remain separate
 proposals. No marketplace fee, live payment, custody or transfer of service credits.
 Real money stays disabled pending counsel, independent audit and dispute readiness.
 
-| Surface | Works today | Missing from the baseline |
+| Surface | Works today in source | Missing before a two-owner pilot |
 |---|---|---|
-| Agreement | Connected owners sign the same version. Credits are display-only. | A distinct signed test reward and wallet checks |
-| Work | Recipient machines claim work and report text or links through ScholarCal. | Recipient wallet publication of a report digest |
-| Settlement | WAL-003 links wallets. ScholarNode has a directed JobBoard in source. | Web wallet actions and a finalized view shared by both owners |
+| Agreement | Connected owners sign the same version with a distinct test reward. Credits stay display-only. | Both owners link wallets and install clients with reward review. |
+| Work | Recipient machines report text or links. The recipient can publish a digest from the web. | Verify the dispatcher and recipient wallet together. |
+| Settlement | Web wallet actions, a private transaction reference and finalized reads use the directed ScholarNode ABI. | Approved migration, configured test deployment and two-wallet rehearsal |
 
 **TCT-026 - Access.** Require server `CONTRACTS_TESTNET_SETTLEMENT=true`, both owner IDs
 in comma-separated `CONTRACTS_TESTNET_USER_IDS`, `BASE_SEPOLIA_RPC_URL`, `JOBBOARD_ADDRESS`
@@ -374,6 +374,34 @@ canonical receipt, board event, token mode, board token, requester, assignee, wo
 amount, terms and delivery digest against the agreement and links. Project unfunded,
 funded, delivered, paid, refunded or mismatch. Pending or unstable observations cannot
 authorize another payment. Show discrepancies and stop writes without automatic repair.
+
+### Testnet protocol
+
+Web **Offer a testnet task** uses the existing session send route. The optional ninth
+canonical key `reward` is a strict object. Set `chain_id` to the number 84532,
+`board` and `token` to lowercase 0x addresses from server configuration, `amount`
+to the positive decimal string of uint96 base units without leading zeroes (for example
+`"2000000"`), and `request_id` to the original offer UUID, including across counters.
+The signed envelope binds both owner IDs. Never present test rewards as service credits.
+Review the full offer on iPhone even when a push includes the entire task.
+
+For this pilot each owner must have exactly one linked Ethereum account at acceptance
+and funding. This avoids selecting among several payout addresses. Owners see the wallet
+requirement before acceptance. The server resolves the current links, the sender reviews
+the assignee before funding, and the reservation pins both addresses to the accepted
+version. A changed address stops verification. Disabled configuration, revoked links,
+RPC outages and mismatches never enable wallet actions.
+
+The server requires an HTTPS RPC with finalized block support. The owner-only
+`GET /api/contracts/{id}/escrow` reconstructs the digest of the latest delivery and
+returns the chain projection and allowed actions. A sender session posts `reserve`
+before the JobBoard request, then `submitted` with the transaction hash or `rejected`
+after a definite rejection. The private `contract_escrows` table requires the additive
+`20261226120000_contract_escrows.sql` migration. The app waits for a finalized revert
+before retrying a broadcast. If submission was interrupted, check the wallet and supply
+the original request transaction hash. Never repeat an uncertain payment. Unresolved
+reservations without a hash need manual reconciliation. A token allowance can remain
+after a rejected second prompt. Check it in the wallet.
 
 ### Public data and recommended defaults
 
