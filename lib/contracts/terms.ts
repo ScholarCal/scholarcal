@@ -1,3 +1,4 @@
+import { validAmount, type Reward } from './settlement/reward'
 import { z } from 'zod'
 import { canonical, termsHash, signingBytes } from '../../companion/contract-terms'
 export { canonical, termsHash, signingBytes }
@@ -26,6 +27,15 @@ export const text = (max: number) =>
     .min(1)
     .max(max)
     .refine((v) => !!v.trim() && !v.includes('\0'))
+const evm = z.string().regex(/^0x[0-9a-f]{40}$/)
+export const rewardInput: z.ZodType<Reward> = z.object({
+  amount: z.string().refine(validAmount),
+  chain_id: z.literal(84532),
+  board: evm,
+  token: evm,
+  request_id: z.string().uuid(),
+}).strict()
+
 export const termsInput = z
   .object({
     task: text(4000),
@@ -35,6 +45,7 @@ export const termsInput = z
     deadline: instant.nullish(),
     expiry: instant.optional(),
     reply: text(1000).nullish(),
+    reward: rewardInput.optional(),
     reward_credits: z.number().int().nonnegative().safe().nullish(),
   })
   .strict()
@@ -93,7 +104,8 @@ export function normalize(
     reply: input.reply ?? null,
   }
 }
-export type Terms = Required<z.infer<typeof termsInput>> & {
+export type Terms = Required<Omit<z.infer<typeof termsInput>, 'reward'>> & {
+  reward?: Reward
   deadline: string | null
   expiry: string
   reply: string | null

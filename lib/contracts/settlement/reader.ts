@@ -26,15 +26,28 @@ export type EscrowStatus = {
   jobId?: string
   claimed?: boolean
   received?: boolean
+  reviewEndsAt?: string
   due?: boolean
   unreviewed?: boolean
 }
 
 const mismatch = { status: 'mismatch' } as const
 const reviewSeconds = 72n * 3600n
-const states = ['Missing', 'Open', 'Claimed', 'Delivered', 'Approved', 'ChangesRequested', 'Disputed', 'AutoReleased']
+const states = [
+  'Missing',
+  'Open',
+  'Claimed',
+  'Delivered',
+  'Approved',
+  'ChangesRequested',
+  'Disputed',
+  'AutoReleased',
+]
 
-function matches(job: Pick<Expected, 'requester' | 'assignee' | 'amount' | 'terms'> & { tokenMode: boolean }, expected: Expected) {
+function matches(
+  job: Pick<Expected, 'requester' | 'assignee' | 'amount' | 'terms'> & { tokenMode: boolean },
+  expected: Expected
+) {
   return (
     job.tokenMode &&
     job.amount === expected.amount &&
@@ -52,7 +65,7 @@ export async function readEscrow(client: PublicClient, expected: Expected): Prom
 
   const finalized = await client.getBlock({ blockTag: 'finalized' })
   const { number, hash, timestamp } = finalized
-  if (number == null || !hash) throw new Error('UNSTABLE_FINALITY')
+  if (number == null || !hash || timestamp == null) throw new Error('UNSTABLE_FINALITY')
   const board = { address: expected.board, abi: jobBoardAbi, blockNumber: number }
   const token = await client.readContract({ ...board, functionName: 'token' })
   if (!isAddressEqual(token, expected.token)) return mismatch
@@ -70,13 +83,15 @@ export async function readEscrow(client: PublicClient, expected: Expected): Prom
     })
     if (!receipt || receipt.blockNumber > number) return { status: 'pending' }
     const canonical = await client.getBlock({ blockNumber: receipt.blockNumber })
-    if (!canonical.hash || canonical.hash !== receipt.blockHash) throw new Error('UNSTABLE_FINALITY')
+    if (canonical.number !== receipt.blockNumber || !canonical.hash || canonical.hash !== receipt.blockHash)
+      throw new Error('UNSTABLE_FINALITY')
     if (
       receipt.transactionHash !== expected.tx ||
       !receipt.to ||
       !isAddressEqual(receipt.to, expected.board) ||
       !isAddressEqual(receipt.from, expected.requester)
-    ) return mismatch
+    )
+      return mismatch
     if (receipt.status === 'reverted') return { status: 'reverted' }
     if (receipt.status !== 'success') return mismatch
 
@@ -95,7 +110,8 @@ export async function readEscrow(client: PublicClient, expected: Expected): Prom
       event.blockNumber !== receipt.blockNumber ||
       event.args.id === 0n ||
       !matches(event.args, expected)
-    ) return mismatch
+    )
+      return mismatch
 
     const job = await client.readContract({ ...board, functionName: 'job', args: [event.args.id] })
     if (!matches(job, expected)) return mismatch
@@ -105,13 +121,24 @@ export async function readEscrow(client: PublicClient, expected: Expected): Prom
     if (!isAddressEqual(job.worker, claimed ? expected.assignee : zeroAddress)) return mismatch
     if (state === 'Open' || state === 'Claimed' || state === 'ChangesRequested') {
       // requestChanges retains the prior report until the worker delivers again.
-      if (job.receivedAt !== 0n || (state !== 'ChangesRequested' && job.delivery !== zeroHash)) return mismatch
+      if (job.receivedAt !== 0n || (state !== 'ChangesRequested' && job.delivery !== zeroHash))
+        return mismatch
       return { status: 'funded', jobId, claimed }
     }
-    if (job.delivery === zeroHash || job.delivery !== expected.digest || job.receivedAt > timestamp) return mismatch
+    if (job.delivery === zeroHash || job.delivery !== expected.digest || job.receivedAt > timestamp)
+      return mismatch
     const received = job.receivedAt !== 0n
     const due = received && timestamp >= job.receivedAt + reviewSeconds
-    if (state === 'Delivered') return { status: 'delivered', jobId, received, due }
+    if (state === 'Delivered')
+      return {
+        status: 'delivered',
+        jobId,
+        received,
+        due,
+        reviewEndsAt: received
+          ? new Date(Number(job.receivedAt + reviewSeconds) * 1000).toISOString()
+          : undefined,
+      }
     if (state === 'Approved') return { status: 'paid', jobId }
     if (state === 'AutoReleased' && due) return { status: 'paid', jobId, unreviewed: true }
     if (state === 'Disputed') return { status: 'refunded', jobId }

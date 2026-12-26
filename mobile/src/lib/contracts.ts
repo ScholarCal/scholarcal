@@ -54,6 +54,7 @@ export function immediateAnswer(tap: Tap, c: Detail, user: string) {
     tap.id !== c.id ||
     tap.revision !== c.revision ||
     turn(c, user) !== 'answer' ||
+    t.reward ||
     t.task.length > 240 ||
     t.deliverable.length > 120 ||
     t.reply ||

@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { displayAmount, type Reward } from '../../../lib/contracts/settlement/reward'
 import { siteDocument } from '../../../lib/contracts/site'
 import { decodeOrder } from '../../../lib/contracts/quote'
 import { PrintDetails } from './PrintDetails'
@@ -39,6 +40,7 @@ export type Terms = {
   expiry: string
   deadline: string | null
   reward_credits: number | null
+  reward?: Reward
   limits: Record<'no_spending' | 'no_sending_mail' | 'no_deleting' | 'ask_before_out_of_scope', boolean>
 }
 export type Detail = {
@@ -50,6 +52,7 @@ export type Detail = {
   sender_user_id: string
   recipient_user_id: string
   recipient_has_machine?: boolean
+  settlement?: 'ready' | 'disabled' | 'wallets_required'
   versions: Array<{ author_user_id: string; terms: Terms; terms_hash: string; conversation_label?: string }>
   events: Array<{ revision: number; kind: string; body?: string; actor_user_id?: string; created_at: string }>
 }
@@ -84,7 +87,9 @@ export function ContractDetail({
   user,
   write,
   busy,
+  children,
 }: {
+  children?: React.ReactNode
   c: Detail
   user: string
   write: Write
@@ -97,6 +102,7 @@ export function ContractDetail({
   const [mode, setMode] = useState<'cancel' | 'question' | 'quote' | null>(null)
   const [note, setNote] = useState('')
   const action = turn(c, user)
+  const blocked = !!t.reward && c.settlement !== 'ready'
   const print = decodeOrder(t.deliverable)
   const quotable = !!print && action === 'answer' && user === c.recipient_user_id
   const post = (path: string, fields: Record<string, unknown>) =>
@@ -132,6 +138,22 @@ export function ContractDetail({
       <p>
         Due {format(t.deadline)} · Offer expires {format(t.expiry)}
       </p>
+      {t.reward && (
+        <section aria-label="Testnet reward">
+          <strong>{displayAmount(t.reward.amount)} USDC (Base Sepolia test)</strong>
+          <p>TESTNET · no real value. Wallet addresses, amounts and hashes become public. Use test ETH for gas.</p>
+          {action === 'answer' && (
+            <p role="status">
+              {blocked && c.settlement !== 'wallets_required'
+                ? 'Testnet settlement is unavailable for this offer.'
+                : 'Both owners need one linked Ethereum wallet each. Manage wallets in Settings → Profile.'}
+              {c.settlement === 'wallets_required' && ' Check both links before accepting.'}
+              {' '}Accepting signs the terms. Funding and delivery require separate wallet actions on the web.
+            </p>
+          )}
+          {children}
+        </section>
+      )}
       <p>Reward credits · {t.reward_credits ?? 'None'} (display only)</p>
       <p>
         {keys.map((key) => (
@@ -315,6 +337,7 @@ export function ContractDetail({
             <>
               <button
                 className={quotable && !print?.quote ? undefined : 'primary'}
+                disabled={blocked}
                 onClick={() => post('answer', { action: 'accept' })}
               >
                 Accept

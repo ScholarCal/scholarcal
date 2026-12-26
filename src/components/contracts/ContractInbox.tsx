@@ -1,5 +1,8 @@
 'use client'
 
+import { TestnetComposer } from './TestnetComposer'
+import { EscrowPanel } from './EscrowPanel'
+import type { TestnetOffers } from '@/lib/contracts/settlement/reward'
 import { PrintComposer } from './PrintComposer'
 import { PrintMaterials } from './PrintMaterials'
 import type { PrintProfile, PrintProfiles } from '@/lib/contracts/printProfile'
@@ -14,6 +17,7 @@ import { ContractDetail, type Detail } from './ContractDetail'
 import { ContractNavContext, waitingFirst, type ContractRow, type ContractView } from './ContractsNav'
 
 type Inbox = {
+  testnet?: TestnetOffers
   contracts: ContractRow[]
   pairs: Array<{ id: string; peer: string; peer_id: string; granted: boolean }>
 }
@@ -141,7 +145,7 @@ export function ContractInbox({ user, sidebarOpen }: { user: string; sidebarOpen
             ? 'Contract changed. Review the latest terms.'
             : (await r.json()).code || 'Action failed.'
         )
-      else if (id) {
+      else if (id && !(body.decision === 'received' && detail?.versions[detail.current_version - 1].terms.reward)) {
         select('')
         setDetail(undefined)
       }
@@ -213,13 +217,20 @@ export function ContractInbox({ user, sidebarOpen }: { user: string; sidebarOpen
                     await write(path, body)
                   }}
                   busy={busy}
-                />
+                >
+                  {['accepted', 'in_progress', 'delivered', 'accepted_delivery', 'cancelled'].includes(detail.state) &&
+                    <EscrowPanel detail={detail} user={user} />}
+                </ContractDetail>
               ) : (
                 <p>Loading terms…</p>
               )}
             </>
           ) : (
             <>
+              {data.testnet && (
+                <TestnetComposer config={data.testnet} pairs={data.pairs} busy={busy}
+                  send={(offer) => write('/api/contracts', offer)} />
+              )}
               <WebsiteComposer
                 start={panel === 'website'}
                 busy={busy}
