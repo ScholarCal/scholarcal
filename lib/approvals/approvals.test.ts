@@ -115,8 +115,8 @@ describe('approvals the owner answers with one tap (DEV-032..036)', () => {
     const apple = applePushPayload(push as any, t0.getTime())
     expect(apple.aps).toMatchObject({ 'interruption-level': 'time-sensitive', category: 'SCHOLARCAL_APPROVAL', 'thread-id': `scholarcal:${approval.id}` })
     expect(pushPresentation(push.data, t0.getTime()).ttl).toBe(86400)
-    // Other pushes are unchanged.
-    expect(applePushPayload({ title: 'x', body: 'y', data: { kind: 'a2a_meeting_proposal' } }).aps).not.toHaveProperty('category')
+    // A proposal never gets an agent approval's buttons, even without a time.
+    expect(applePushPayload({ title: 'x', body: 'y', data: { kind: 'a2a_meeting_proposal' } }).aps.category).toBe('SCHOLARCAL_PROPOSAL')
   })
 
   it('TC-DEV-MIG-03: agent_approvals is additive, service-role only, and unique per owner and request id', () => {

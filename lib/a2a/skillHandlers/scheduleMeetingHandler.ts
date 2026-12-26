@@ -1,7 +1,7 @@
 import type { A2ATask } from '../types'
 import type { InboundMeetingProposal } from '../skillContracts'
 import { SlotEvaluator } from '@/lib/agent/slotEvaluator'
-import { loadBookingTask, taskFromBooking } from './shared'
+import { loadBookingTask, proposedInterval, taskFromBooking } from './shared'
 import type { SkillHandler, SkillHandlerContext } from './types'
 
 /**
@@ -81,7 +81,7 @@ export class ScheduleMeetingHandler implements SkillHandler<InboundMeetingPropos
       channel: 'in_app',
       title: 'Agent meeting proposal',
       body: `Review proposed times for “${proposal.title}”.`,
-      payload: { kind: 'a2a_meeting_proposal', negotiation_id: booking.id },
+      payload: { kind: 'a2a_meeting_proposal', negotiation_id: booking.id, ...proposedInterval(candidates) },
       scheduled_for: new Date().toISOString(),
       status: 'sent',
       sent_at: new Date().toISOString(),

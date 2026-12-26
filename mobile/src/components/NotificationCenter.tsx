@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ContractNotificationActions } from './ContractNotificationActions'
 import { ModalSheet } from './ModalSheet'
 import { createPortal } from 'react-dom'
 import { Bell, X } from 'lucide-react'
@@ -10,6 +11,9 @@ import type { InAppNotification } from '../../../lib/notifications/inApp'
 import type { PendingRequest } from '../../../lib/requests/pendingRequests'
 import { ReminderContent } from '../../../src/components/notifications/EventCountdown'
 import { InvitationInbox } from '../../../src/components/notifications/InvitationInbox'
+import { InvitationNoticeButtons } from '../../../src/components/notifications/InvitationButtons'
+import { invitationDestination } from '../lib/invitationDestination'
+import { separateNotices } from '../../../lib/requests/notificationInvitation'
 import { NOTIFICATIONS_CHANGED } from '../../../lib/requests/invitationActions'
 import { useMobileAuth } from '../AuthContext'
 
@@ -29,8 +33,7 @@ export function NotificationCenter({ onOpen }: { onOpen: (target: DeepLinkTarget
       ])
       // A response started under the previous account must not land.
       if (account !== accountRef.current) return
-      const ids = new Set(invitations.requests.flatMap(item => [item.id, ...('negotiationId' in item.acceptRef ? [item.acceptRef.negotiationId] : [])]))
-      const visible = inbox.notifications.filter(item => ![item.payload?.negotiation_id,item.payload?.invitation_id,item.payload?.agent_message_id].some(id => typeof id === 'string' && ids.has(id)))
+      const visible = separateNotices(inbox.notifications, invitations.requests)
       setItems(visible); setCount(visible.length + invitations.requests.length); setError('')
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Notifications could not be loaded.') }
   }, [])
@@ -59,9 +62,14 @@ export function NotificationCenter({ onOpen }: { onOpen: (target: DeepLinkTarget
       sheetClassName="mobile-notification-panel" labelledBy="mobile-notification-title" showHandle={false}>
       <header><h2 id="mobile-notification-title">Notifications</h2><button autoFocus type="button" className="icon-button" aria-label="Close notifications" onClick={() => setOpen(false)}><X /></button></header>
       {error && <p role="alert" className="notice error">{error} <button onClick={() => void refresh()}>Retry</button></p>}
-      <InvitationInbox request={apiJson} identity={user?.id ?? null} />
+      <InvitationInbox request={apiJson} identity={user?.id ?? null}
+        onOpenEvent={id => { setOpen(false); onOpen({ tab: 'contacts', entityId: id }) }} />
       {count === 0 && !error && <p>All caught up.</p>}
-      {items.map(item => <article key={item.id} className="invitation-card"><ReminderContent item={item} /><small>{new Date(item.sent_at ?? item.scheduled_for).toLocaleString()}</small><div className="invitation-actions"><button type="button" onClick={() => { const contract=contractTap('tap',item.payload ?? {}); if(contract){setOpen(false);holdContract(contract);return} const target=deepLinkFromPushData(item.payload ?? {}); if (target) { setOpen(false); onOpen(target) } }}>Open</button><button type="button" onClick={() => void read(item)}>Mark read</button></div></article>)}
+      {items.map(item => <article key={item.id} className="invitation-card"><ReminderContent item={item} /><small>{new Date(item.sent_at ?? item.scheduled_for).toLocaleString()}</small>
+        <ContractNotificationActions payload={item.payload} onOpen={() => setOpen(false)} />
+        <InvitationNoticeButtons payload={item.payload} request={apiJson} onAnswered={() => void read(item)}
+          onOpen={invitation => { setOpen(false); onOpen(invitationDestination({ invitation, action: 'reschedule' })) }} />
+        <div className="invitation-actions"><button type="button" onClick={() => { const contract=contractTap('tap',item.payload ?? {}); if(contract){setOpen(false);holdContract(contract);return} const target=deepLinkFromPushData(item.payload ?? {}); if (target) { setOpen(false); onOpen(target) } }}>Open</button><button type="button" onClick={() => void read(item)}>Mark read</button></div></article>)}
     </ModalSheet>, document.body)}
   </>
 }

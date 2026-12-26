@@ -31,6 +31,7 @@ export function ContractInbox({ user, sidebarOpen }: { user: string; sidebarOpen
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const [panel, setPanel] = useState<ContractView['panel']>()
+  const [initialAction, setInitialAction] = useState<ContractView['action']>()
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [prints, setPrints] = useState<PrintProfiles>()
   const { setNav } = useContext(ContractNavContext)
@@ -91,6 +92,7 @@ export function ContractInbox({ user, sidebarOpen }: { user: string; sidebarOpen
     select(view.id ?? '')
     setDetail(undefined)
     setPanel(view.panel)
+    setInitialAction(view.action)
     setError('')
     setOpen(true)
   }, [])
@@ -170,6 +172,7 @@ export function ContractInbox({ user, sidebarOpen }: { user: string; sidebarOpen
             select('')
             setDetail(undefined)
             setPanel(undefined)
+            setInitialAction(undefined)
             setError('')
           }
         }}
@@ -208,6 +211,7 @@ export function ContractInbox({ user, sidebarOpen }: { user: string; sidebarOpen
                 <ContractDetail
                   key={id + detail.revision}
                   c={detail}
+                  initialAction={initialAction}
                   user={user}
                   write={async (path, body) => {
                     await write(path, body)
@@ -242,6 +246,7 @@ export function ContractInbox({ user, sidebarOpen }: { user: string; sidebarOpen
                     onClick={() => {
                       setError('')
                       select(c.id)
+                      setInitialAction(undefined)
                       setDetail(undefined)
                     }}
                   >

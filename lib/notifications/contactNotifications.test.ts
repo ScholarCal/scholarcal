@@ -275,25 +275,39 @@ describe('IOS-023 NTF-024 meeting actions', () => {
     expect(applePushPayload(push).aps).toMatchObject({ category: 'SCHOLARCAL_PROPOSAL', 'interruption-level': 'active' })
   })
 
-  it('shows the remaining count on counters and leaves other channels alone', async () => {
+  it('keeps the same counter interval in the bell and push without changing other channels', async () => {
     const { db, upsert } = queueDb()
-    await enqueueContactNotification({ ...meeting, type: 'a2a_scheduling_update', channels: ['push', 'email'],
+    await enqueueContactNotification({ ...meeting, type: 'a2a_scheduling_update', decision: 'counter', channels: ['push', 'in_app', 'email'],
       detail: 'counter-proposed new times', proposal: { title: 'Planning', times: [first,
         { start: '2026-12-16T20:00:00Z', end: '2026-12-16T20:30:00Z' },
         { start: '2026-12-17T20:00:00Z', end: '2026-12-17T20:30:00Z' }] },
     }, db)
-    const [push, email] = upsert.mock.calls[0][0]
+    const [push, bell, email] = upsert.mock.calls[0][0]
     expect(push.body).toContain('or 2 more times')
     expect(push.body).toContain('Planning')
     expect(applePushPayload({ ...push, data: push.payload }).aps.category).toBe('SCHOLARCAL_PROPOSAL')
+    expect(bell.payload).toEqual(push.payload)
+    expect(bell.payload).toMatchObject({ decision: 'counter', proposal_start: first.start, proposal_end: first.end })
+    expect(bell.body).not.toContain('Hold')
     expect(email.body).toContain('counter-proposed new times')
     expect(email.body).not.toContain('Hold')
+    expect(email.payload).not.toHaveProperty('proposal_start')
   })
 
   it('falls back to review for missing times and labels a UTC fallback', () => {
     const push = buildPushPayload({ ...meeting, proposal: { times: [] } })
     expect(push.body).toBe('Proposed: Planning')
-    expect(applePushPayload(push).aps).not.toHaveProperty('category')
+    expect(applePushPayload(push).aps.category).toBe('SCHOLARCAL_PROPOSAL')
+    expect(push.data).not.toHaveProperty('proposal_start')
+    expect(push.data).not.toHaveProperty('proposal_end')
     expect(buildPushPayload({ ...meeting, recipient: { ...meeting.recipient, timezone: 'bad' } }).body).toContain('UTC')
+  })
+
+  it('skips unusable times and includes both ends of the first usable offer', () => {
+    const push = buildPushPayload({ ...meeting, proposal: { times: [
+      { start: 'invalid', end: first.end }, { start: first.end, end: first.start }, first,
+    ] } })
+    expect(push.data).toMatchObject({ proposal_start: first.start, proposal_end: first.end })
+    expect(push.body).not.toContain('more time')
   })
 })

@@ -229,7 +229,15 @@ async function mirrorPairedResponse(input: {
     channel: 'in_app',
     title: 'Meeting proposal updated',
     body: detail,
-    payload: { kind: 'a2a_scheduling_update', negotiation_id: counterpart.id, decision: input.decision },
+    payload: {
+      kind: 'a2a_scheduling_update',
+      negotiation_id: counterpart.id,
+      decision: input.decision,
+      ...(input.decision === 'counter' && input.candidate && {
+        proposal_start: input.candidate.start_time,
+        proposal_end: input.candidate.end_time,
+      }),
+    },
     scheduled_for: new Date().toISOString(),
     status: 'sent',
     sent_at: new Date().toISOString(),

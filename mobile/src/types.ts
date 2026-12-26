@@ -114,6 +114,8 @@ export interface MeetingDetail extends MeetingSummary {
 export interface DeepLinkTarget {
   push?: { title: string; body: string }
   proposal?: import('./lib/proposals').ProposalTap
+  invitation?: import('../../lib/requests/notificationInvitation').InvitationTap
+  assignedEvent?: boolean
   tab: TabId
   entityId?: string
   notice?: string

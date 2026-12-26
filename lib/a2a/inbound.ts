@@ -136,6 +136,7 @@ async function enqueueInboundAgentPush(input: {
   if (input.request.skill === 'reschedule' || input.request.skill === 'cancel') {
     await enqueueContactNotification({
       type: 'a2a_scheduling_update',
+      decision: input.request.skill === 'reschedule' ? 'counter' : 'cancel',
       target: { userId: input.recipient.userId, entityId: stored.id },
       peerName,
       detail: input.request.skill === 'reschedule'

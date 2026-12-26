@@ -1,19 +1,26 @@
 import type { AgentNotification } from '../types'
+import { currentOffer } from '../../../lib/requests/pendingRequests'
 
 export type Slot = { start_time: string; end_time: string; timezone: string }
-export type Candidate = Omit<Slot, 'timezone'> & { id: string; status: string; rank: number; proposed_by_agent_id?: string }
+export type Candidate = Omit<Slot, 'timezone'> & { id: string; status: string; rank: number; proposed_by_agent_id?: string; created_at?: string }
 export type Decision = { decision: 'accept'; candidateId: string } | { decision: 'decline' } | { decision: 'counter'; slot: Slot }
-export type ProposalTap = { id: string; action: 'accept' | 'decline' | 'suggest'; start: string; end: string }
+export type ProposalTap = { id: string; bookingOnly?: boolean; action: 'accept' | 'decline' | 'suggest' | 'open'; start?: string; end?: string }
 
 export function proposalTap(actionId: string | undefined, payload?: Record<string, unknown>): ProposalTap | null {
   const data = payload?.data && typeof payload.data === 'object' ? payload.data as Record<string, unknown> : payload
-  if (data?.kind !== 'a2a_meeting_proposal' && data?.kind !== 'a2a_scheduling_update') return null
-  const { agent_message_id: id, proposal_start: start, proposal_end: end } = data
-  if (typeof id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)
-    || typeof start !== 'string' || typeof end !== 'string' || !(Date.parse(end) > Date.parse(start))) return null
+  if (!data || !['a2a_meeting_proposal', 'a2a_scheduling_update', 'meeting_request', 'a2a_reschedule'].includes(String(data.kind))
+    || data.moveId || (data.decision != null && data.decision !== 'counter')) return null
+  const { proposal_start: start, proposal_end: end } = data
+  const id = data.agent_message_id ?? data.negotiation_id
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) return null
   const action = actionId === 'MEETING_ACCEPT' ? 'accept' : actionId === 'MEETING_DECLINE' ? 'decline'
     : (actionId === 'MEETING_RESCHEDULE' || actionId === 'MEETING_SUGGEST') ? 'suggest' : null
-  return action ? { id, action, start, end } : null
+  if (!action) return null
+  const ref = data.agent_message_id == null ? { id, bookingOnly: true } : { id }
+  if (typeof start !== 'string' || typeof end !== 'string' || !(Date.parse(end) > Date.parse(start))) {
+    return { ...ref, action: action === 'accept' ? 'open' : action }
+  }
+  return { ...ref, action, start, end }
 }
 
 // A focus refresh, StrictMode or returning to Contacts cannot replay a button.
@@ -26,14 +33,16 @@ export function consumeTap(tap: ProposalTap) {
 
 export function decisionForTap(tap: ProposalTap, candidates: Candidate[]): Decision | null {
   if (tap.action === 'decline') return { decision: 'decline' }
-  const candidate = candidates.find(c => Date.parse(c.start_time) === Date.parse(tap.start)
-    && Date.parse(c.end_time) === Date.parse(tap.end))
+  const { start, end } = tap
+  if (!start || !end) return null
+  const candidate = candidates.find(c => Date.parse(c.start_time) === Date.parse(start)
+    && Date.parse(c.end_time) === Date.parse(end))
   return tap.action === 'accept' && candidate ? { decision: 'accept', candidateId: candidate.id } : null
 }
 
 export function openSlots(status: string, candidates: Candidate[]) {
   return ['proposed', 'countered'].includes(status)
-    ? candidates.filter(c => c.status === 'proposed').sort((a, b) => a.rank - b.rank) : []
+    ? currentOffer(status, candidates).filter(c => c.status === 'proposed').sort((a, b) => a.rank - b.rank) : []
 }
 
 export function platformSlots(message: AgentNotification): Candidate[] {

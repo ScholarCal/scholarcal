@@ -40,3 +40,34 @@ describe('push presentation and signing configuration', () => {
     expect(pushPresentation({expires_at:'2026-09-22T11:59:00Z'},now).ttl).toBe(0)
   })
 })
+
+describe('iOS invitation buttons', () => {
+  const alert = { title: 'Request', body: 'Review this invitation.' }
+  it.each([
+    ['contact_request', 'SCHOLARCAL_CONTACT_REQUEST'],
+    ['contact_request_received', 'SCHOLARCAL_CONTACT_REQUEST'],
+    ['calendar_invitation', 'SCHOLARCAL_EVENT_INVITATION'],
+    ['calendar_invitation_received', 'SCHOLARCAL_EVENT_INVITATION'],
+    ['event_assignment', 'SCHOLARCAL_EVENT_INVITATION'],
+    ['meeting_request', 'SCHOLARCAL_PROPOSAL'],
+    ['a2a_meeting_proposal', 'SCHOLARCAL_PROPOSAL'],
+    ['a2a_reschedule', 'SCHOLARCAL_PROPOSAL'],
+    ['a2a_scheduling_update', 'SCHOLARCAL_PROPOSAL'],
+    ['task_contract', 'SCHOLARCAL_CONTRACT'],
+    ['agent_approval', 'SCHOLARCAL_APPROVAL'],
+  ])('routes %s without requiring a proposed time', (kind, category) => {
+    expect(applePushPayload({ ...alert, data: { kind } }).aps).toMatchObject({ alert, category })
+  })
+
+  it.each([
+    { kind: 'contact_request_accepted' },
+    { kind: 'a2a_skill_request' },
+    { kind: 'a2a_scheduling_update', decision: 'accept' },
+    { kind: 'a2a_scheduling_update', decision: 'decline' },
+    { kind: 'a2a_scheduling_update', decision: 'cancel' },
+    { kind: 'a2a_reschedule', moveId: 'paired-move' },
+    { kind: 'paired_clash' },
+  ])('does not offer invitation answers on %j', data => {
+    expect(applePushPayload({ ...alert, data }).aps).not.toHaveProperty('category')
+  })
+})

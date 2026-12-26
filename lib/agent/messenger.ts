@@ -102,6 +102,8 @@ async function notifyMessageRecipient(
         : 'cancelled your meeting'
   await enqueueContactNotification({
     type: 'a2a_scheduling_update',
+    decision: message.messageType === 'counter_proposal' ? 'counter'
+      : message.messageType === 'accept' || message.messageType === 'decline' ? message.messageType : 'cancel',
     target: { userId: recipient.user_id, entityId: message.id },
     peerName: sender?.display_name ?? 'A connected agent',
     detail: action,

@@ -55,12 +55,26 @@ it('TCT-008/009 only acts on a full current push, never a link, partial offer or
   expect(contractLink('scholarcal://contracts/' + a + '?action=accept')?.decision).toBeNull()
   expect(contractTap('CONTRACT_ACCEPT', { ...data, contract_id: '../devices' })).toBeNull()
 })
-it('TCT-008 both actions require unlock and the signing key stays on this device', () => {
+it('TCT-008/009 Modify opens the latest terms without answering, including for truncated offers', () => {
+  for (const whole_text of ['1', '0']) {
+    const tap = contractTap('CONTRACT_MODIFY', { data: { ...data, whole_text } })!
+    expect(tap).toMatchObject({ id: a, revision: 3, modify: true, decision: null })
+    expect(immediateAnswer(tap, c, b)).toBeNull()
+    expect(immediateAnswer(tap, { ...c, revision: 4 }, b)).toBeNull()
+  }
+  for (const kind of ['contract_update', 'contract_draft']) {
+    expect(contractTap('CONTRACT_MODIFY', { ...data, kind })?.modify).toBeFalsy()
+  }
+  expect(contractTap('CONTRACT_MODIFY', { ...data, contract_id: '../devices' })).toBeNull()
+  expect(contractTap('tap', data)?.modify).toBeFalsy()
+  expect(contractTap('MEETING_ACCEPT', data)?.modify).toBeFalsy()
+})
+it('TCT-008 all contract actions require unlock and the signing key stays on this device', () => {
   const swift = (name: string) =>
     readFileSync(new URL('../../../ios/App/App/' + name + '.swift', import.meta.url), 'utf8')
-  for (const action of ['CONTRACT_ACCEPT', 'CONTRACT_DECLINE'])
+  for (const action of ['CONTRACT_ACCEPT', 'CONTRACT_DECLINE', 'CONTRACT_MODIFY'])
     expect(swift('AppDelegate')).toMatch(new RegExp(action + '[^)]+authenticationRequired, .foreground'))
-  expect(swift('AppDelegate')).toContain('SCHOLARCAL_CONTRACT')
+  expect(swift('AppDelegate')).toMatch(/SCHOLARCAL_CONTRACT"[\s\S]*?actions: \[acceptContract, declineContract, modifyContract\]/)
   expect(swift('NextEventPlugin')).toContain('kSecAttrAccessibleWhenUnlockedThisDeviceOnly')
   expect(swift('NextEventPlugin')).toContain('registerPluginInstance(ContractOwnerPlugin())')
 })

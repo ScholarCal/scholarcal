@@ -5,14 +5,16 @@ import type { PendingRequest } from '../../../lib/requests/pendingRequests'
 import { browserNotificationRequest, InvitationActions, invitationTime, type NotificationRequest } from '../../../lib/requests/invitationActions'
 import { pendingRequestsFeed } from '../../../lib/notifications/notificationFeeds'
 import './invitationInbox.css'
+import { RequestDecisionButtons } from './InvitationButtons'
 
 /** The same authoritative invitation cards appear in web and native assistants. */
-export function InvitationInbox({ request = browserNotificationRequest, identity, onCount, targetId }: {
+export function InvitationInbox({ request = browserNotificationRequest, identity, onCount, targetId, onOpenEvent }: {
   request?: NotificationRequest
   /** Signed-in user id; native callers MUST pass it so an account switch never shows the previous account's invitations. */
   identity?: string | null
   onCount?: (count: number) => void
   targetId?: string
+  onOpenEvent?: (id: string) => void
 }) {
   const [items, setItems] = useState<PendingRequest[]>([])
   const [error, setError] = useState('')
@@ -64,8 +66,8 @@ export function InvitationInbox({ request = browserNotificationRequest, identity
       {(item.proposedTimes?.length ?? 0) > 1 && <label>Choose a time<select aria-label={`Time for ${item.title}`} value={selected[item.id] ?? item.proposedTimes![0].id} onChange={event => setSelected(current => ({ ...current, [item.id]: event.target.value }))}>{item.proposedTimes!.map(slot => <option key={slot.id} value={slot.id}>{invitationTime({ ...item, proposedTimes: [slot] })}</option>)}</select></label>}
       <p>Would you like to accept or decline?</p>
       <div className="invitation-actions">
-        <button type="button" disabled={!!busy || ('negotiationId' in item.acceptRef && !item.proposedTimes?.length)} onClick={() => void respond(item, 'accept')}>{busy === item.id ? 'Saving…' : 'Accept'}</button>
-        <button type="button" disabled={!!busy} onClick={() => void respond(item, 'decline')}>Decline</button>
+        <RequestDecisionButtons item={item} busy={!!busy} saving={busy === item.id} onOpenEvent={onOpenEvent}
+          onDecision={decision => void respond(item, decision)} onCounter={() => { setCountering(item.id); setStart('') }} />
         {'negotiationId' in item.acceptRef && <button type="button" disabled={!!busy} onClick={() => { setCountering(item.id); setStart('') }}>Propose a time</button>}
       </div>
       {countering === item.id && <form onSubmit={event => { event.preventDefault(); void respond(item, 'counter') }}><label>New start time<input type="datetime-local" required value={start} onChange={event => setStart(event.target.value)} /></label><div className="invitation-actions"><button type="submit" disabled={!!busy}>Send proposed time</button><button type="button" onClick={() => setCountering(null)}>Cancel</button></div></form>}

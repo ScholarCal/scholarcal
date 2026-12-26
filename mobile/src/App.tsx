@@ -12,6 +12,7 @@ import type {
   TabId,
 } from './types'
 import { NotificationCenter } from './components/NotificationCenter'
+import { answerNotification } from '../../lib/requests/notificationInvitation'
 import { ContractPrompt } from './components/ContractPrompt'
 import { ApprovalPrompt } from './components/ApprovalPrompt'
 import { AgentJobSheet } from './components/AgentJobSheet'
@@ -178,6 +179,27 @@ export default function App() {
     window.addEventListener('popstate', onPop)
     return () => { cleanup?.(); window.removeEventListener('popstate', onPop) }
   }, [])
+
+  // Only native action callbacks can supply an answer. Wait through cold-start
+  // auth, consume the tap once, and never replay it after an account change.
+  const answeredTap = useRef<DeepLinkTarget['invitation']>(undefined)
+  useEffect(() => {
+    const tap = target?.invitation
+    if (!target || !tap || tap === answeredTap.current || loading || tap.action === 'reschedule') return
+    answeredTap.current = tap
+    if (!user) return
+    let active = true
+    void answerNotification(apiJson, tap.invitation, tap.action).then(() => {
+      if (!active) return
+      setAlertDetail({ title: 'Response saved', body: tap.action === 'accept' ? 'You accepted.' : 'You declined.' })
+      // Refresh the focused Contacts card after the write has completed.
+      setTarget({ ...target, invitation: undefined })
+      void refreshContactsBadge()
+    }).catch(cause => {
+      if (active) setAlertDetail({ title: 'Could not respond', body: cause instanceof Error ? cause.message : 'Try again.' })
+    })
+    return () => { active = false }
+  }, [target, user?.id, loading, refreshContactsBadge])
 
   // NTF-010: once a user is signed in, silently refresh this device's push
   // token (no prompt; only when permission was already granted). Token
@@ -459,7 +481,7 @@ export default function App() {
         must not also have the bar's height reserved beneath it — that reservation
         is what left a dead band below the grid. Every other screen keeps it. */}
     <main className={tab === 'calendar' ? 'tab-stage tab-stage-full' : 'tab-stage'}>
-      {tab === 'calendar' ? <CalendarScreen notifications={<NotificationCenter onOpen={next => { setTarget(next); setTab(next.tab) }} />} targetId={target?.tab === 'calendar' ? target.entityId : undefined} onAskAssistant={() => chooseTab('assistant')} agendaRequest={target?.tab === 'calendar' && target.action === 'agenda' ? target : undefined} /> : null}
+      {tab === 'calendar' ? <CalendarScreen notifications={<NotificationCenter onOpen={next => { setTarget(next); setTab(next.tab) }} />} assignedEvent={target?.assignedEvent} targetId={target?.tab === 'calendar' ? target.entityId : undefined} onAskAssistant={() => chooseTab('assistant')} agendaRequest={target?.tab === 'calendar' && target.action === 'agenda' ? target : undefined} /> : null}
       {tab === 'tasks' ? <TasksScreen targetId={target?.tab === 'tasks' ? target.entityId : undefined} /> : null}
       {tab === 'notes' ? <Suspense fallback={<div className="screen-content"><div className="empty-state"><LoaderCircle className="spin" /><p>Opening your notes…</p></div></div>}><NotesScreen targetId={target?.tab === 'notes' ? target.entityId : undefined} onOpenSubscriptions={openSubscriptions} /></Suspense> : null}
       {tab === 'assistant' ? <AssistantScreen key={composeNonce} onOpenSubscriptions={openSubscriptions} prefill={assistantPrefill} recorder={meetingRecorder} onClose={() => chooseTab('calendar')} focusComposer={target?.tab === 'assistant' && target.action === 'compose'} /> : null}
