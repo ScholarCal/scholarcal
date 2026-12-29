@@ -62,3 +62,16 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ error: 'Booking link could not be created. Try again.' }, { status: 503 })
 }
+
+// Deleting a booking link turns it off (is_active=false): the public page 404s and
+// existing reservations stay on the calendar.
+export async function DELETE(request: Request) {
+  const auth = await authenticateRequest(request)
+  if (!auth) return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
+  const id = new URL(request.url).searchParams.get('id')
+  if (!id || !z.string().uuid().safeParse(id).success) return NextResponse.json({ error: 'Choose a booking link to delete.' }, { status: 400 })
+  const { data, error } = await (auth.supabase as any).from('booking_links').update({ is_active: false }).eq('id', id).eq('owner_user_id', auth.user.id).select('id').maybeSingle()
+  if (error) return NextResponse.json({ error: 'Booking link could not be deleted.' }, { status: 500 })
+  if (!data) return NextResponse.json({ error: 'Booking link not found.' }, { status: 404 })
+  return NextResponse.json({ deleted: true, id: data.id })
+}
