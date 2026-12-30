@@ -1,3 +1,4 @@
+import { deliverApnsPush } from './deliverMobilePush'
 import { describe, expect, it, vi } from 'vitest'
 import {
   dispatchDueNotifications,
@@ -110,6 +111,40 @@ describe('dispatchDueNotifications', () => {
       p_retryable: true,
       p_error_code: 'PUSH_PROVIDER_RETRYING',
     }))
+  })
+
+  it('NTF-027: sends only the newest token per installation, keeping other phones and unknown IDs', async () => {
+    const phone = { channel: 'mobile_push', provider: 'apns', installation_id: 'first' }
+    const { db } = workerDb({
+      jobs: [job({ channel: 'push' })],
+      settings: [{ user_id: 'user-1', notify_push: true }],
+      subscriptions: [
+        { ...phone, endpoint: 'old', updated_at: '2026-01-01' },
+        { ...phone, endpoint: 'new', updated_at: '2026-02-01' },
+        { ...phone, endpoint: 'other', installation_id: 'second' },
+        { ...phone, endpoint: 'legacy1', installation_id: null },
+        { ...phone, endpoint: 'legacy2', installation_id: null },
+      ],
+    })
+    const deliverPush = vi.fn().mockResolvedValue({ success: true, provider_message_id: null, error: null })
+    await dispatchDueNotifications({ db, now: NOW, dependencies: { deliverPush } })
+    expect(deliverPush.mock.calls.map(([row]) => row.endpoint)).toEqual(['new', 'other', 'legacy1', 'legacy2'])
+  })
+
+  it('NTF-027: a real APNs 410 classification disables only the rejected endpoint', async () => {
+    const { db, subscriptionUpdate, subscriptionUpdateEq } = workerDb({
+      jobs: [job({ channel: 'push' })],
+      settings: [{ user_id: 'user-1', notify_push: true }],
+      subscriptions: [{ channel: 'mobile_push', provider: 'apns', endpoint: 'retired' }],
+    })
+    await dispatchDueNotifications({ db, now: NOW, dependencies: {
+      deliverPush: (row, payload) => deliverApnsPush(row.endpoint, payload, {
+        authorization: 'test', topic: 'test', environment: 'production',
+        request: async () => ({ status: 410, headers: {}, body: JSON.stringify({ reason: 'Unregistered' }) }),
+      }),
+    } })
+    expect(subscriptionUpdate).toHaveBeenCalledWith({ enabled: false })
+    expect(subscriptionUpdateEq.mock.calls).toEqual([['user_id', 'user-1'], ['endpoint', 'retired'], ['provider', 'apns']])
   })
 
   it('TC-NTF011-14: retires a dead APNs token and settles without PUSH_PROVIDER_RETRYING', async () => {

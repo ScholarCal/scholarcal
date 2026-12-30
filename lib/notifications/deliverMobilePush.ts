@@ -1,3 +1,4 @@
+import { deviceJobCollapseId } from '../../supabase/functions/_shared/iosSurface'
 import { normalizePushPrivateKey, pushPresentation, applePushPayload, reminderPushText } from '../../supabase/functions/_shared/pushPresentation'
 import {
   APNS_HOSTS,
@@ -196,7 +197,7 @@ export async function deliverApnsPush(
 
     const authorization = dependencies.authorization ?? await apnsAuthorization()
     const environment = apnsEnvironment(dependencies.environment ?? process.env.APNS_ENVIRONMENT)
-    const collapseId = notificationCollapseId(payload)
+    const collapseId = deviceJobCollapseId(payload.data) ?? notificationCollapseId(payload)
     const path = `/3/device/${encodeURIComponent(token)}`
     const headers = {
       authorization: `bearer ${authorization}`,
