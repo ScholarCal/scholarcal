@@ -29,3 +29,57 @@ These are isolated component renders with synthetic data.
 | --- | --- | --- |
 | Consent | [1440 px](mcp-oauth/consent-1440.png) | [390 px](mcp-oauth/consent-390.png) |
 | Connected apps | [1440 px](mcp-oauth/apps-1440.png) | [390 px](mcp-oauth/apps-390.png) |
+
+## Disposable database regression check
+
+Use two empty local Supabase Postgres instances. Disable scheduled jobs and keep the
+databases isolated. With the bare Supabase Postgres 17.11.0.004 image, supply the
+Storage service's missing table as supabase_admin before running migrations:
+
+```sql
+create table storage.buckets (
+  id text primary key, name text, public boolean,
+  file_size_limit bigint, allowed_mime_types text[]
+);
+grant all on storage.buckets to postgres;
+```
+
+Run the migration files as postgres in filename order with psql ON_ERROR_STOP.
+On the first instance apply all migrations, then insert a synthetic Free auth.users
+row with a random UUID. On the second, stop immediately before 20261231010000,
+run the following fixture once, then apply 20261231010000.
+
+```sql
+insert into auth.users(id,email) values ('00000000-0000-4000-8000-000000000001','one@example.invalid'),('00000000-0000-4000-8000-000000000002','two@example.invalid');
+insert into api_keys(user_id,label,key_hash,key_prefix,scopes,expires_at,revoked_at)
+select id,n,n,'fixture',case when n='read' then array['agent:read'] else array['agent:read','agent:write'] end,
+case when n='expired' then now()-interval '1 day' end,case when n='revoked' then now() end
+from (select id,email from auth.users where email in ('one@example.invalid','two@example.invalid')) users cross join unnest(array['read','write','custom','expired','revoked','other']) n
+where (email='two@example.invalid')=(n='other');
+insert into credit_agent_policies select id,false,17 from api_keys where label='custom' and user_id='00000000-0000-4000-8000-000000000001';
+```
+
+Run supabase/tests/mcp_oauth.sql on both as supabase_admin. It rolls back.
+On the second database check the policies before and after calling the RPC twice:
+
+```sql
+set role service_role;
+select label,allow_writes,monthly_cap from api_keys left join credit_agent_policies on key_id=id;
+select mcp_backfill('00000000-0000-4000-8000-000000000001');
+select mcp_backfill('00000000-0000-4000-8000-000000000001');
+select label,allow_writes,monthly_cap from api_keys left join credit_agent_policies on key_id=id;
+reset role;
+```
+
+Only read and write gain policies (500 each, writes enabled only for write).
+Custom stays at 17 with writes off. Expired, revoked and other stay without policies.
+Missing policies previously blocked metered calls. Backfill enables spending up to
+the new per-key cap, subject to wallet limits. It adds no wallet credits.
+
+For the route test, expose standalone PostgREST on the second fixture **only on
+127.0.0.1:54936**, with public schema and service_role as the default role.
+This bypasses the gateway for the disposable test. Never use a shared database.
+Run `MCP_DISPOSABLE_DB=1 npx vitest run lib/mcpOAuth/database.test.ts`.
+The test supplies synthetic sessions, calls the page and route handlers in process,
+and sends database requests through PostgREST. It creates persistent fixture rows.
+Destroy both fixtures and the local endpoint after testing.
