@@ -1,5 +1,6 @@
 'use client'
 
+import { ConnectedApps,type Connections } from './ConnectedApps'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, ChevronDown, Copy, Download, Loader2, Plus, Trash2, KeyRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -57,6 +58,7 @@ function downloadKeyFile(reveal: CreatedKey, format: 'env' | 'json') {
 }
 
 export function ApiKeysSettings() {
+  const [connections,setConnections]=useState<Connections>()
   const [keys, setKeys] = useState<ApiKeyRow[]>([])
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
@@ -74,6 +76,7 @@ export function ApiKeysSettings() {
       const response = await fetch('/api/keys', { credentials: 'include' })
       const body = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(body.error ?? 'Could not load API keys')
+      setConnections(body.connections)
       setKeys(Array.isArray(body.keys) ? body.keys : [])
     } catch (error) {
       toast({
@@ -113,6 +116,7 @@ export function ApiKeysSettings() {
       const { key, ...metadata } = body as CreatedKey
       setCopied(false)
       setCreatedKey({ ...metadata, key })
+      if (connections) void loadKeys()
       setKeys((current) => [{ ...metadata, last_used_at: null, revoked_at: null }, ...current])
       setLabel('My API key')
       setExpiresAt('')
@@ -151,6 +155,7 @@ export function ApiKeysSettings() {
       const body = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(body.error ?? 'Could not revoke API key')
       setCreatedKey((current) => current?.id === id ? null : current)
+      if (connections) void loadKeys()
       setKeys((current) => current.map((key) => (
         key.id === id ? { ...key, revoked_at: new Date().toISOString() } : key
       )))
@@ -168,6 +173,7 @@ export function ApiKeysSettings() {
 
   return (
     <div className="space-y-6">
+      {connections&&<ConnectedApps connections={connections} keys={keys} reload={loadKeys}/>}
       <Card className="p-6 space-y-4">
         <div className="flex items-start gap-3">
           <KeyRound className="mt-0.5 h-5 w-5 text-primary" />

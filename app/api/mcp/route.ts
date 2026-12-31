@@ -1,3 +1,4 @@
+import {enabled,challenge} from '@/lib/mcpOAuth/config'
 import { NextResponse } from 'next/server'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -34,7 +35,7 @@ async function handleMcpRequest(request: Request) {
   if (!key) {
     return NextResponse.json({ error: 'Invalid, expired, or revoked API key' }, {
       status: 401,
-      headers: corsHeaders,
+      headers: enabled()? {...corsHeaders, 'WWW-Authenticate':challenge(request,!!authorization),'Access-Control-Expose-Headers':corsHeaders['Access-Control-Expose-Headers']+', WWW-Authenticate'}:corsHeaders,
     })
   }
   if (!key.scopes.some((scope) => scope === '*' || scope === 'agent:read' || scope === 'agent:write')) {
@@ -53,7 +54,7 @@ async function handleMcpRequest(request: Request) {
     apiKey: authorization.slice('Bearer '.length),
     // DEV-022: chats behind one machine connection are told apart by label.
     conversationLabel: cleanConversationLabel(request.headers.get('x-scholarcal-conversation')),
-  }))
+  }), enabled())
   await server.connect(transport)
   const response = await transport.handleRequest(request)
   const headers = new Headers(response.headers)

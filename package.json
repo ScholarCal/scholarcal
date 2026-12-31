@@ -33,6 +33,7 @@
     "desktop": "node scripts/scholarcal-desktop.mjs"
   },
   "dependencies": {
+    "ipaddr.js": "1.9.1",
     "@apple/app-store-server-library": "3.1.0",
     "@capacitor/android": "8.4.2",
     "@capacitor/app": "^8.1.0",

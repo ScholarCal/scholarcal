@@ -71,7 +71,7 @@ export async function POST(
 
   for (const eventId of eventIds) {
     const response = await cancelEvent(new Request(
-      new URL(`/api/events?id=${encodeURIComponent(eventId)}&command_id=${crypto.randomUUID()}`, request.url),
+      new URL(`${authorization.startsWith("Bearer sc_at_") ? "/api/public/v1/events" : "/api/events"}?id=${encodeURIComponent(eventId)}&command_id=${crypto.randomUUID()}`, request.url),
       { method: 'DELETE', headers: { Authorization: authorization } },
     ))
     const body = await response.json().catch(() => ({}))

@@ -1,3 +1,4 @@
+import {enabled,publicRoute} from '../mcpOAuth/config'
 import { createClient as createSupabaseClient, type SupabaseClient, type User } from '@supabase/supabase-js'
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -49,7 +50,9 @@ export async function authenticateRequest(
   const authorization = request.headers.get('authorization')
 
   if (authorization !== null) {
-    if (authorization.startsWith('Bearer sc-')) {
+    const connector = /^Bearer\s+sc_(at|rt)_/i.test(authorization)
+    if (connector && (!enabled() || !publicRoute(request))) return null
+    if (connector || authorization.startsWith('Bearer sc-')) {
       if (!options.apiKeyScope) return null
       const admin = createAdminClient()
       const key = await validateApiKeyFromHeader(admin, authorization)

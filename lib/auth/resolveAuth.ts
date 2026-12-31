@@ -1,3 +1,4 @@
+import {enabled,publicRoute} from '../mcpOAuth/config'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { validateApiKeyFromHeader } from './apiKey'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -28,7 +29,9 @@ export async function resolveAuth(
 ): Promise<AuthResult | null> {
   // 1. Check for API key in Authorization header
   const authHeader = request.headers.get('authorization') ?? ''
-  if (authHeader.startsWith('Bearer sc-')) {
+  const connector = /^Bearer\s+sc_(at|rt)_/i.test(authHeader)
+  if (connector && (!enabled() || !publicRoute(request))) return null
+  if (connector || authHeader.startsWith('Bearer sc-')) {
     // Validating a credential is a privileged read. `api_keys` is protected by
     // RLS (`auth.uid() = user_id`), and an API-key request carries no session,
     // so `auth.uid()` is null and a caller-supplied anon client cannot see the
