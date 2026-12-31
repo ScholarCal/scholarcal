@@ -61,6 +61,7 @@ async function parseEventId(params: EventParams['params']) {
  * receipt. The original Authorization header is forwarded unchanged.
  */
 async function delegate(handler: (request: Request) => Promise<Response>, request: Request, url: URL, init: RequestInit) {
+  if(request.headers.get("authorization")?.startsWith("Bearer sc_at_")) url.pathname=new URL(request.url).pathname
   const response = await handler(new Request(url, {
     ...init,
     headers: {

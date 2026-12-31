@@ -1,3 +1,5 @@
+import {createAdminClient} from '@/lib/supabase/admin'
+import {enabled} from '@/lib/mcpOAuth/config'
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
@@ -139,6 +141,13 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/auth/signin?returnTo=' + encodeURIComponent(returnTo), request.url))
   }
 
+  if(enabled() && pathname.replace(/\/$/,'')==='/oauth/authorize'){
+    const {data,error}=await (createAdminClient() as any).rpc('mcp_limit',{k:'authorize:'+user.id, maximum:30,seconds:3600})
+    if(error || !data)return new NextResponse('Too many requests. Try again later.',{status:error?503:429})
+    supabaseResponse.headers.set('Content-Security-Policy',"frame-ancestors 'none'")
+    supabaseResponse.headers.set('Cache-Control','private, no-store')
+    supabaseResponse.headers.set('Referrer-Policy','no-referrer')
+  }
   return supabaseResponse
 }
 

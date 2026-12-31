@@ -911,7 +911,7 @@ async function applyTaskSubjectsToStudyBlocksIntent(
 // AST-031: requests that carry `conversation_id` get their history from the
 // server and their turn saved; everything else passes through unchanged.
 export async function POST(req: Request) {
-  const viaApiKey = req.headers.get('authorization')?.startsWith('Bearer sc-') === true
+  const viaApiKey = /^Bearer sc(?:-|_at_)/.test(req.headers.get('authorization') ?? '')
   return runAsAgent(viaApiKey ? 'public_api_agent' : 'ask_scholarcal', () => withServerConversation(req, handleSchedulePost))
 }
 

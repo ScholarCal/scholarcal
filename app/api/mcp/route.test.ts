@@ -67,3 +67,16 @@ describe('/api/mcp', () => {
     expect(validateKey).not.toHaveBeenCalled()
   })
 })
+
+it('preserves legacy 401s until discovery is enabled',async()=>{
+ try{
+ validateKey.mockResolvedValue(null)
+ vi.stubEnv('MCP_OAUTH_ENABLED','false')
+ const legacy=await POST(mcpRequest('Bearer sc-invalid'))
+ expect(legacy.headers.get('www-authenticate')).toBeNull()
+ vi.stubEnv('MCP_OAUTH_ENABLED','true')
+ const current=await POST(mcpRequest('Bearer sc-invalid'))
+ expect(current.headers.get('www-authenticate')).toContain('oauth-protected-resource/api/mcp')
+ expect(await current.text()).toEqual(await legacy.text())
+ }finally{vi.unstubAllEnvs()}
+})

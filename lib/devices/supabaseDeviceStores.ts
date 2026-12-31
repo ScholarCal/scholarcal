@@ -1,3 +1,5 @@
+import {enabled} from '../mcpOAuth/config'
+import {creditsLive} from '../credits/live'
 /**
  * Supabase adapters for the device registry ports. Every query runs on the
  * service-role client (device requests carry no Supabase session), so each
@@ -106,10 +108,13 @@ export class SupabaseDeviceKeyIssuer implements DeviceKeyIssuer {
   constructor(private readonly db: SupabaseClient) {}
   async issue(input: { userId: string; label: string }) {
     const { key, keyHash, keyPrefix } = generateApiKey()
-    const data = must(await (this.db as any).from('api_keys').insert({
+    const payload = {
       user_id: input.userId, key_hash: keyHash, key_prefix: keyPrefix, label: input.label,
       scopes: ['agent:read', 'agent:write'],
-    }).select('id').single(), 'device key insert')
+    }
+    const data=must(enabled() && creditsLive(input.userId)
+      ? await (this.db as any).rpc('mcp_key',{payload,live:true})
+      : await (this.db as any).from('api_keys').insert(payload).select('id').single(), 'device key insert')
     return { id: data.id as string, key }
   }
   async revoke(userId: string, keyId: string) {

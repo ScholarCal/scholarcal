@@ -1,3 +1,4 @@
+import { enabled,resources } from '../mcpOAuth/config'
 import { createHash, randomBytes } from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
@@ -13,6 +14,8 @@ export type ValidatedKey = {
   userId: string
   scopes: string[]
   /** The api_keys row id (lets a device recognize its own key, DEV-024). */
+  credential?: 'oauth'
+  grantId?: string
   keyId?: string
 }
 
@@ -46,17 +49,21 @@ export async function validateApiKeyFromHeader(
   if (!authHeader.startsWith('Bearer ')) return null
 
   const key = authHeader.slice(7)
+  if (enabled() && key.startsWith('sc_at_')) {
+    const {data,error}=await (supabase as any).rpc('mcp_validate',{digest_in:hashApiKey(key), resources})
+    return error || !data ? null : {...data,credential:'oauth'}
+  }
   if (!key.startsWith(API_KEY_PREFIX) || key.length < 10) return null
 
   const keyHash = hashApiKey(key)
 
   const { data, error } = await (supabase as any)
     .from('api_keys')
-    .select('id, user_id, scopes, revoked_at, expires_at')
+    .select(enabled() ? 'id,user_id,scopes,revoked_at,expires_at,oauth_backing' : 'id, user_id, scopes, revoked_at, expires_at')
     .eq('key_hash', keyHash)
     .maybeSingle()
 
-  if (error || !data) return null
+  if (error || !data || data.oauth_backing) return null
 
   // Check not revoked
   if (data.revoked_at) return null

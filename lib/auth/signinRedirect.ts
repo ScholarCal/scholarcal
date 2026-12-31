@@ -39,7 +39,7 @@ export function buildWebOAuthCallbackUrl(
 ): string {
   // Supabase stores the PKCE verifier in a host-only cookie. Switching between
   // www and the apex during GitHub sign-in leaves the callback without it.
-  const useBrowserOrigin = provider === 'github' &&
+  const useBrowserOrigin = (provider === 'github' || returnTo.startsWith('/oauth/authorize?')) &&
     (browserOrigin === 'https://scholarcal.com' || browserOrigin === 'https://www.scholarcal.com')
   const safeOrigin = (useBrowserOrigin ? browserOrigin : configuredOrigin).replace(/\/+$/, '')
   const safeReturnTo = isSafeRelativePath(returnTo) ? returnTo : '/dashboard'

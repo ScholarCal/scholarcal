@@ -676,3 +676,13 @@ describe('ORG-010 skill doc', () => {
     expect(section.indexOf('2. `assign_event`')).toBeLessThan(section.indexOf('3. When the job finishes, `set_event_work_status`'))
   })
 })
+
+it('publishes a title and explicit safety hints for every tool',async()=>{
+ const {tools}=await (await connectedClient(vi.fn())).listTools()
+ for(const tool of tools){
+  expect(tool.title?.trim(),tool.name).toBeTruthy()
+  expect(typeof tool.annotations?.readOnlyHint,tool.name).toBe('boolean')
+  expect(typeof tool.annotations?.destructiveHint,tool.name).toBe('boolean')
+  if(tool.annotations?.readOnlyHint)expect(tool.annotations.destructiveHint).toBe(false)
+ }
+})

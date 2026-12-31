@@ -1,3 +1,4 @@
+import { enabled } from '@/lib/mcpOAuth/config'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { POST as schedule } from '@/app/api/assistant/schedule/route'
@@ -18,11 +19,11 @@ export async function POST(request: Request) {
   }
 
   const authorization = request.headers.get('authorization')
-  if (!authorization?.startsWith('Bearer sc-')) {
+  if (!authorization || (!authorization.startsWith('Bearer sc-') && !(enabled() && authorization.startsWith('Bearer sc_at_')))) {
     return NextResponse.json({ error: 'A ScholarCal API key is required' }, { status: 401 })
   }
 
-  const response = await schedule(new Request(new URL('/api/assistant/schedule', request.url), {
+  const response = await schedule(new Request(authorization.startsWith('Bearer sc_at_') ? request.url : new URL('/api/assistant/schedule', request.url), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
