@@ -20,6 +20,22 @@ begin
  assert mcp_approve(u,p,true,25);
  select * into strict g from oauth_grants where user_id=u and client_id='fixture';
  assert exists(select from credit_agent_policies where key_id=g.key_id and not allow_writes and monthly_cap=500);
+ -- The owner can see an ordinary key, but cannot read or edit its connector sibling.
+ insert into api_keys(user_id,key_hash,key_prefix) values(u,'ordinary-fixture','fixture');
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ set local role authenticated;
+ assert exists(select from api_keys where key_hash='ordinary-fixture');
+ assert not exists(select from api_keys where id=g.key_id);
+ update api_keys set revoked_at=now() where id=g.key_id;
+ assert not found;
+ reset role;
+ perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
+ set local role authenticated;
+ assert not exists(select from api_keys where user_id=u);
+ reset role;
+ set local role anon;
+ assert not exists(select from api_keys where user_id=u);
+ reset role;
  assert mcp_exchange(x||'{"challenge":"wrong"}') is null;
  assert mcp_exchange(x||'{"resource":"wrong"}') is null;
  assert mcp_exchange(x||'{"redirect":"wrong"}') is null;
