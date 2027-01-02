@@ -1,5 +1,6 @@
 'use client'
 
+import { useFormTrap } from '@/components/FormTrap'
 import { useEffect, useState, useRef } from 'react'
 import { Bug, Lightbulb, MessagesSquare, ArrowLeft, ArrowRight, Paperclip } from 'lucide-react'
 
@@ -19,10 +20,10 @@ type Result = {
   error?: string
 }
 
-async function request(form: FormData): Promise<Result> {
+async function request(form: FormData, headers: Record<string, string> = {}): Promise<Result> {
   const response = await fetch('/api/support', {
     method: 'POST',
-    headers: { 'x-support': '1' },
+    headers: { 'x-support': '1', ...headers },
     body: form,
   })
   const result = await response.json()
@@ -43,6 +44,7 @@ const tabs = [
 export function FeedbackBox() {
   const [tab, setTab] = useState<Tab>('bug')
   const [result, setResult] = useState<Result>()
+  const trap = useFormTrap(result?.signedIn === false)
   const [ref, setRef] = useState('')
   const [filter, setFilter] = useState('')
   const [kind, setKind] = useState('')
@@ -92,6 +94,7 @@ export function FeedbackBox() {
     event.preventDefault()
     const form = event.currentTarget
     const input = new FormData(form)
+    input.delete('entry_marker')
     input.set('action', writing ? 'create' : 'reply')
     if (writing) {
       input.set('kind', tab)
@@ -102,7 +105,7 @@ export function FeedbackBox() {
     setBusy(true)
     setError('')
     try {
-      const saved = await request(input)
+      const saved = await request(input, trap.headers())
       form.reset()
       setFilename('')
       setTab('tickets')
@@ -170,6 +173,7 @@ export function FeedbackBox() {
       )}
       {writing ? (
         <form key={tab} onSubmit={submit} className="space-y-3">
+          {trap.field}
           <label className="block space-y-1.5 font-medium">
             <span>{tab === 'bug' ? 'What happened?' : 'What would make ScholarCal better?'}</span>
             <textarea
@@ -275,6 +279,7 @@ export function FeedbackBox() {
               ))}
               {!queue && ticket.status !== 'closed' && (
                 <form onSubmit={submit} className="flex items-end gap-2">
+                  {trap.field}
                   <textarea
                     name="body"
                     required

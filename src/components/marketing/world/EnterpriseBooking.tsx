@@ -1,5 +1,6 @@
 'use client'
 
+import { useFormTrap } from '@/components/FormTrap'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarClock, Check, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -37,6 +38,7 @@ export function EnterpriseBooking() {
     [],
   )
 
+  const trap = useFormTrap()
   const [availability, setAvailability] = useState<Availability | null>(null)
   const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<Slot | null>(null)
@@ -83,7 +85,7 @@ export function EnterpriseBooking() {
 
     const res = await fetch('/api/enterprise/book', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...trap.headers() },
       body: JSON.stringify({
         slotStart: selected.start,
         slotEnd: selected.end,
@@ -146,6 +148,7 @@ export function EnterpriseBooking() {
 
   return (
     <form onSubmit={handleSubmit} className="grid gap-10 lg:grid-cols-[1.05fr_1fr]">
+      {trap.field}
       {/* Slot picker — powered by ScholarCal's own availability engine */}
       <div>
         <div className="flex items-center gap-2">
