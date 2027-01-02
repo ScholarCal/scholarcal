@@ -229,3 +229,40 @@ it('TKT-001 signs attachments only after the owner check and removes failed uplo
   })).rejects.toThrow('write failed')
   expect(store.remove).toHaveBeenCalledWith([store.upload.mock.calls[0][0]])
 })
+
+it('observes only anonymous support writes without forwarding ticket fields', async () => {
+  vi.stubEnv('XYNPRIZE_FORM_SITE_ID', crypto.randomUUID())
+  vi.stubEnv('XYNPRIZE_FORM_SECRET', crypto.randomUUID())
+  const send = vi.fn().mockResolvedValue(Response.json({ verdict: 'bot', reasons: [] }))
+  vi.stubGlobal('fetch', send)
+  try {
+    const post = () => {
+      const form = new FormData()
+      form.set('action', 'create')
+      form.set('kind', 'suggestion')
+      form.set('body', 'Private suggestion')
+      form.set('email', 'guest@example.invalid')
+      return feedback(new NextRequest('http://localhost/api/support', {
+        method: 'POST', body: form,
+        headers: {
+          origin: 'http://localhost', 'x-support': '1', 'content-length': '600',
+          'x-real-ip': '192.0.2.3', 'x-form-marker': '1',
+        },
+      }))
+    }
+    const response = await post()
+    expect(await response.json()).toEqual({ ref })
+    expect(send).not.toHaveBeenCalled()
+    expect(fixture.after).toHaveBeenCalledTimes(2)
+    await fixture.after.mock.calls[0][0]()
+    expect(JSON.parse(send.mock.calls[0][1].body)).toEqual({
+      trap_value: '1', ip: '192.0.2.3', path: '/help',
+    })
+    fixture.after.mockClear()
+    fixture.user.mockResolvedValue({ data: { user: { id: 'me' } } })
+    expect((await post()).status).toBe(200)
+    expect(fixture.after).toHaveBeenCalledOnce() // Existing triage only.
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

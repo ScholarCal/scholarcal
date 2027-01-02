@@ -1,3 +1,4 @@
+import { watchForm } from '@/lib/honeyTraps/server'
 import { randomBytes, createHash } from 'node:crypto'
 import { after, type NextRequest, NextResponse } from 'next/server'
 import { isAiAllowed } from '@/lib/privacy/aiConsent'
@@ -80,6 +81,7 @@ export async function POST(request: NextRequest) {
         : { tickets: await service.list(scope, data) }
       return respond({ ...result, dev, signedIn: !!user })
     }
+    if (!user) watchForm(request, '/help')
     const ip = request.headers.get('x-real-ip')
     if (!(await service.admit(actor)) || (!user && ip && !(await service.admit('ip:' + hash(ip)))))
       return fail('Too many reports. Try again later.', 429)

@@ -1,5 +1,6 @@
 'use client'
 
+import { useFormTrap } from '@/components/FormTrap'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowUp, ChevronRight, X } from 'lucide-react'
 import { CalendarCompanion } from './CalendarCompanion'
@@ -7,10 +8,10 @@ import { starters, type View } from '@/lib/marketing/shared'
 import { footerLift } from '@/lib/marketing/chatWidgetPosition'
 import './assistantGlow.css'
 
-async function request(body: object) {
+async function request(body: object, headers: Record<string, string> = {}) {
   const response = await fetch('/api/chat/public', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-site-chat': '1' },
+    headers: { 'content-type': 'application/json', 'x-site-chat': '1', ...headers },
     body: JSON.stringify(body),
   })
   if (!response.ok)
@@ -24,6 +25,7 @@ async function request(body: object) {
 export function MarketingChatWidget() {
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<View>()
+  const trap = useFormTrap(open && view?.signedIn === false)
   const [draft, setDraft] = useState('')
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
@@ -89,7 +91,7 @@ export function MarketingChatWidget() {
     setError('')
     setView((v) => v && { ...v, messages: [...v.messages, { role: 'visitor', text }] })
     try {
-      const response = await request({ text, email: email.trim() || undefined })
+      const response = await request({ text, email: email.trim() || undefined }, trap.headers())
       const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
       let buffer = ''
       for (;;) {
@@ -269,6 +271,7 @@ export function MarketingChatWidget() {
             }}
             className="space-y-2 border-t border-white/10 p-3"
           >
+            {trap.field}
             {!view?.signedIn && (
               <details className="text-xs text-slate-300">
                 <summary className="cursor-pointer">Add an email for a ticket (optional)</summary>

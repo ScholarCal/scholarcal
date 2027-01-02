@@ -1,3 +1,4 @@
+import { watchForm } from '@/lib/honeyTraps/server'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -41,6 +42,7 @@ export async function POST(request: Request) {
     )
   }
 
+  watchForm(request, '/contact')
   const { name, email, phone, message, source } = parsed.data
 
   let supabase

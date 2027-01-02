@@ -1,5 +1,6 @@
 'use client'
 
+import { useFormTrap } from '@/components/FormTrap'
 import { useState } from 'react'
 import { Check, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,7 @@ export function ContactForm({
   description?: string
   fallbackEmail?: string
 }) {
+  const trap = useFormTrap()
   const [submitting, setSubmitting] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -38,7 +40,7 @@ export function ContactForm({
 
     const res = await fetch('/api/contact', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...trap.headers() },
       body: JSON.stringify({
         name: value('name'),
         email: value('email'),
@@ -75,6 +77,7 @@ export function ContactForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {trap.field}
       {heading && <h3 className="text-lg font-semibold">{heading}</h3>}
       {description && <p className="text-sm text-muted-foreground">{description}</p>}
 

@@ -1,3 +1,4 @@
+import { watchForm } from '@/lib/honeyTraps/server'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -44,6 +45,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
 
   const parsed = schema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return json({ error: 'Choose a time and enter your name and email.' }, 400)
+  watchForm(request, '/book')
   const input = parsed.data
   if (input.website && input.website.trim()) return json({ error: 'We could not book that time.' }, 400)
   const name = singleLine(input.name)

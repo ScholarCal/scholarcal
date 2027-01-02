@@ -1,3 +1,4 @@
+import { watchForm } from '@/lib/honeyTraps/server'
 import { after, NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
@@ -41,6 +42,7 @@ export async function POST(req: NextRequest) {
     }
     const write = 'text' in body.data
     if (write) {
+      if (!user) watchForm(req, '/chat')
       const ip = req.headers.get('x-real-ip') ?? req.headers.get('x-forwarded-for')?.split(',')[0]
       if (
         !(await store.tickets.admit('chat:' + (user?.id ?? visitor.digest))) ||
